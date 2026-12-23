@@ -2,8 +2,14 @@ package ai.overmind.app
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.URI
+import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
 import java.net.URLDecoder
 
@@ -119,62 +125,82 @@ object WebResearchTool {
         }.take(7200)
     }
 
+    /**
+     * OkHttp's custom DNS resolver validates and returns the exact addresses used
+     * by the connection. This closes the validate-then-resolve DNS rebinding gap.
+     * Redirects are handled manually so every hop is validated independently.
+     */
+    private val safeHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(Dns { hostname ->
+                val addresses = InetAddress.getAllByName(hostname).toList()
+                require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
+                    "Tên máy chủ phân giải tới địa chỉ IP riêng, nội bộ hoặc reserved."
+                }
+                addresses
+            })
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
+            .build()
+    }
+
     private fun fetchSafePage(startUrl: String): Triple<String, String, String> {
         var current = validatePublicHttpsUrl(startUrl)
         repeat(5) { redirectCount ->
-            val connection = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10000
-                readTimeout = 12000
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; OvermindResearch/1.0)")
-                setRequestProperty("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9")
-            }
-            try {
-                val code = connection.responseCode
-                if (code in 300..399) {
+            val request = Request.Builder()
+                .url(current)
+                .header("User-Agent", "Mozilla/5.0 (compatible; OvermindResearch/1.0)")
+                .header("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9")
+                .get()
+                .build()
+            safeHttpClient.newCall(request).execute().use { response ->
+                if (response.code in 300..399) {
                     require(redirectCount < 4) { "Trang chuyển hướng quá nhiều lần." }
-                    val location = connection.getHeaderField("Location")
+                    val location = response.header("Location")
                         ?: error("Trang chuyển hướng nhưng không cung cấp địa chỉ mới.")
-                    current = validatePublicHttpsUrl(URL(URL(current), location).toString())
+                    current = validatePublicHttpsUrl(URI(current).resolve(location).toString())
                     return@repeat
                 }
-                require(code in 200..299) { "Không thể mở trang nguồn: HTTP $code." }
-                val type = connection.contentType.orEmpty()
-                require(type.contains("text/html", true) ||
-                    type.contains("application/xhtml+xml", true) ||
-                    type.startsWith("text/plain", true)) {
-                    "Nguồn không phải HTML hoặc văn bản thuần."
+                require(response.isSuccessful) { "Không thể mở trang nguồn: HTTP ${response.code}." }
+                val body = response.body ?: error("Trang nguồn trả về nội dung trống.")
+                val mediaType = body.contentType()
+                val type = mediaType?.toString().orEmpty()
+                require(mediaType != null && (
+                    mediaType.type.equals("text", true) ||
+                        (mediaType.type.equals("application", true) &&
+                            mediaType.subtype.equals("xhtml+xml", true))
+                    )) {
+                    "Chỉ hỗ trợ trang HTML hoặc văn bản thuần."
                 }
-                val stream = connection.inputStream
-                val bytes = stream.use { input ->
+                val input = body.byteStream()
+                val bytes = input.use { stream ->
                     val output = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
                     var total = 0
                     while (total < 512 * 1024) {
-                        val count = input.read(buffer, 0, minOf(buffer.size, 512 * 1024 - total))
+                        val count = stream.read(buffer, 0, minOf(buffer.size, 512 * 1024 - total))
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         total += count
                     }
                     output.toByteArray()
                 }
-                val charset = Regex("""(?i)charset=([a-z0-9._-]+)""")
-                    .find(type)?.groupValues?.getOrNull(1)
-                val text = runCatching {
-                    if (charset != null) String(bytes, java.nio.charset.Charset.forName(charset))
-                    else String(bytes, Charsets.UTF_8)
-                }.getOrElse { String(bytes, Charsets.UTF_8) }
+                val text = try {
+                    String(bytes, mediaType.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
+                } catch (_: Exception) {
+                    String(bytes, Charsets.UTF_8)
+                }
                 return Triple(type, text, current)
-            } finally {
-                connection.disconnect()
             }
         }
         error("Không thể hoàn tất chuyển hướng tới trang nguồn.")
     }
 
     private fun validatePublicHttpsUrl(raw: String): String {
-        val uri = java.net.URI(raw).normalize()
+        val uri = URI(raw).normalize()
         require(uri.scheme.equals("https", true)) { "Chỉ cho phép URL HTTPS." }
         require(uri.rawUserInfo == null) { "URL chứa thông tin đăng nhập không được phép." }
         require(uri.port == -1 || uri.port == 443) { "Chỉ cho phép cổng HTTPS tiêu chuẩn." }
@@ -184,29 +210,82 @@ object WebResearchTool {
             !host.endsWith(".local") && !host.endsWith(".internal")) {
             "Không cho phép truy cập máy chủ nội bộ."
         }
-        val addresses = java.net.InetAddress.getAllByName(host)
-        require(addresses.isNotEmpty() && addresses.all { address ->
-            !address.isAnyLocalAddress && !address.isLoopbackAddress &&
-                !address.isLinkLocalAddress && !address.isSiteLocalAddress &&
-                !address.isMulticastAddress
-        }) { "Địa chỉ máy chủ thuộc mạng nội bộ hoặc không an toàn." }
+        // Resolve once for early rejection. The OkHttp DNS callback repeats this
+        // validation and returns those validated addresses to the actual socket.
+        val addresses = InetAddress.getAllByName(host)
+        require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
+            "Địa chỉ máy chủ thuộc mạng nội bộ hoặc không an toàn."
+        }
         return uri.toASCIIString()
+    }
+
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress ||
+            address.isMulticastAddress) return false
+
+        val bytes = address.address.map { it.toInt() and 0xff }
+        if (address is Inet4Address) {
+            val a = bytes[0]
+            val b = bytes[1]
+            val c = bytes[2]
+            return !(
+                a == 0 || a == 10 || a == 127 || a >= 224 ||
+                    (a == 100 && b in 64..127) ||
+                    (a == 169 && b == 254) ||
+                    (a == 172 && b in 16..31) ||
+                    (a == 192 && (b == 0 || b == 2 || b == 168)) ||
+                    (a == 192 && b == 88 && c == 99) ||
+                    (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) ||
+                    (a == 203 && b == 0 && c == 113)
+                )
+        }
+        if (address is Inet6Address) {
+            val first = bytes[0]
+            val second = bytes[1]
+            // Only global-unicast 2000::/3 is accepted. This excludes ULA
+            // fc00::/7, link-local, multicast, IPv4-mapped and other special ranges.
+            if ((first and 0xe0) != 0x20) return false
+            // IANA special-purpose 2001::/23 plus documentation 2001:db8::/32.
+            if (first == 0x20 && second == 0x01 &&
+                (bytes[2] <= 0x01 || bytes[2] == 0x0d && bytes[3] == 0xb8)) return false
+            return true
+        }
+        return false
     }
 
     private fun normalizeResultUrl(raw: String): String {
         val decoded = cleanHtml(raw)
-        if (decoded.startsWith("//")) return "https:$decoded"
-        if (decoded.startsWith("https://")) {
-            val redirect = runCatching {
-                val uri = java.net.URI(decoded)
-                val target = uri.rawQuery?.split('&')
-                    ?.firstOrNull { it.startsWith("uddg=") }
-                    ?.substringAfter("uddg=")
-                target?.let { URLDecoder.decode(it, "UTF-8") }
-            }.getOrNull()
-            return redirect?.takeIf { it.startsWith("https://") } ?: decoded
+        val absolute = when {
+            decoded.startsWith("//") -> "https:$decoded"
+            decoded.startsWith("https://", ignoreCase = true) -> decoded
+            else -> return ""
         }
-        return ""
+        return runCatching {
+            val uri = URI(absolute)
+            val host = uri.host?.lowercase().orEmpty()
+            val isDuckRedirect = host == "duckduckgo.com" ||
+                host.endsWith(".duckduckgo.com")
+            if (isDuckRedirect && uri.path == "/l/") {
+                val target = uri.rawQuery.orEmpty()
+                    .split('&')
+                    .mapNotNull { part ->
+                        val separator = part.indexOf('=')
+                        if (separator < 0) null else
+                            URLDecoder.decode(part.substring(0, separator), "UTF-8") to
+                                URLDecoder.decode(part.substring(separator + 1), "UTF-8")
+                    }
+                    .firstOrNull { it.first == "uddg" }
+                    ?.second
+                    ?: return@runCatching ""
+                val targetUri = URI(target).normalize()
+                if (targetUri.scheme.equals("https", true) && targetUri.host != null) {
+                    targetUri.toASCIIString()
+                } else ""
+            } else if (uri.scheme.equals("https", true) && uri.host != null) {
+                uri.toASCIIString()
+            } else ""
+        }.getOrDefault("")
     }
 
     private fun cleanHtml(value: String): String {
