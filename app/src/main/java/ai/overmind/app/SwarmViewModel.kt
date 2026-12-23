@@ -28,6 +28,9 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     var newTaskTitle by mutableStateOf("")
     var taskAssignee by mutableStateOf("Builder")
     var assigneeMenuExpanded by mutableStateOf(false)
+    var activeTaskRuns by mutableStateOf(0)
+        private set
+    private val activeTaskCounts = mutableMapOf<String, Int>()
 
     init {
         AgentMessageBus.recoverInterruptedTasks(appContext)
@@ -37,6 +40,10 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     fun startMission(missionDraft: String) {
         val mission = missionDraft.trim()
         if (mission.isBlank() || running) return
+        if (activeTaskRuns > 0) {
+            errorMessage = "Hãy đợi các agent hoàn tất task hiện tại trước khi khởi chạy mission mới."
+            return
+        }
 
         running = true
         errorMessage = ""
@@ -80,6 +87,10 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreMission(stored: StoredMission) {
+        if (activeTaskCounts.keys.any { it != stored.outcome.missionId }) {
+            errorMessage = "Hãy đợi agent hoàn tất task trước khi chuyển sang mission khác."
+            return
+        }
         outcome = stored.outcome
         completedTaskIds = stored.completedTaskIds
         busMessages.clear()
@@ -95,6 +106,10 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteMission(missionId: String) {
+        if (activeTaskCounts.containsKey(missionId)) {
+            errorMessage = "Không thể xóa mission khi agent vẫn đang thực thi task."
+            return
+        }
         MissionStore.delete(appContext, missionId)
         AgentMessageBus.deleteMission(appContext, missionId)
         missionHistory.removeAll { it.outcome.missionId == missionId }
@@ -145,6 +160,8 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             boardTasks.addAll(AgentMessageBus.finishTask(appContext, task.missionId, task.id, error = error))
             return
         }
+        activeTaskRuns += 1
+        activeTaskCounts[task.missionId] = (activeTaskCounts[task.missionId] ?: 0) + 1
         viewModelScope.launch {
             try {
                 val result = AgentOrchestrator.runApprovedTask(
@@ -192,6 +209,11 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                         "Task thất bại: ${task.title}. $message"
                     )
                 )
+            } finally {
+                activeTaskRuns = (activeTaskRuns - 1).coerceAtLeast(0)
+                val remaining = (activeTaskCounts[task.missionId] ?: 1) - 1
+                if (remaining <= 0) activeTaskCounts.remove(task.missionId)
+                else activeTaskCounts[task.missionId] = remaining
             }
         }
     }
