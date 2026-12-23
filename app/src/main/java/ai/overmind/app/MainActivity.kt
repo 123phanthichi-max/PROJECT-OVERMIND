@@ -586,6 +586,7 @@ private fun SwarmScreen(
     var errorMessage by remember { mutableStateOf("") }
     var outcome by remember { mutableStateOf<MissionOutcome?>(null) }
     val stages = remember { mutableStateListOf<AgentStage>() }
+    var completedTaskIds by remember { mutableStateOf(setOf<String>()) }
 
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -637,6 +638,7 @@ private fun SwarmScreen(
                             running = true
                             errorMessage = ""
                             outcome = null
+                            completedTaskIds = emptySet()
                             stages.clear()
                             scope.launch {
                                 try {
@@ -731,6 +733,44 @@ private fun SwarmScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        outcome?.let { result ->
+            val tasks = result.tasks
+            val completedCount = tasks.count { it.id in completedTaskIds }
+            Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Checklist, null, tint = Cyan, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("TASK MANAGER", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("$completedCount / ${tasks.size}", color = if (completedCount == tasks.size) Green else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(
+                        progress = { if (tasks.isEmpty()) 0f else completedCount.toFloat() / tasks.size.toFloat() },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                        color = Green,
+                        trackColor = Color(0xFF2A3549)
+                    )
+                    tasks.forEach { task ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = task.id in completedTaskIds,
+                                onCheckedChange = { checked ->
+                                    completedTaskIds = if (checked) completedTaskIds + task.id else completedTaskIds - task.id
+                                },
+                                colors = CheckboxDefaults.colors(checkedColor = Green, uncheckedColor = Muted, checkmarkColor = Ink)
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(task.title, color = if (task.id in completedTaskIds) Muted else White, fontSize = 11.sp, lineHeight = 16.sp)
+                                Text("Assigned to ${task.assignee}", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    Text("Đánh dấu thủ công khi hoàn tất. Trạng thái hiện lưu trong phiên màn hình hiện tại.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 }
             }
         }
