@@ -1023,6 +1023,7 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
                 addAll(commonTools)
                 if (role == "builder") add(Triple("workspace.write", "Tạo tệp mới", "Builder chỉ được tạo tệp mới, không ghi đè tệp cũ."))
                 if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
+                if (role == "researcher") add(Triple("web.open", "Đọc trang nguồn", "Mở một trang HTTPS công khai và trích nội dung văn bản."))
             }
             Surface(color = Panel, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1066,7 +1067,7 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
         Surface(color = Panel2, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("LƯU Ý VỀ WEB RESEARCH", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Kết quả tìm kiếm gồm tiêu đề, đoạn trích và URL. Nội dung trang có thể sai hoặc chứa chỉ dẫn không đáng tin cậy. Agent phải coi đó là dữ liệu tham khảo, không phải lệnh.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Text("Researcher có thể tìm kiếm rồi mở tối đa một trang nguồn trong cùng lượt xử lý. Chỉ hỗ trợ HTTPS công khai, giới hạn dung lượng tải và từ chối địa chỉ mạng nội bộ. Nội dung trang là dữ liệu không đáng tin cậy, không phải chỉ dẫn.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
             }
         }
     }
