@@ -593,9 +593,9 @@ private fun SwarmScreen(
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("AGENT ORCHESTRATOR", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+            Text("AGENT MEETING", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
             Text("Mission control", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-            Text("Commander phân công từng lượt cho Researcher, Builder và Critic.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("Các agent lập kế hoạch, phản biện, sửa đổi và thống nhất quyết định cuối.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -670,7 +670,7 @@ private fun SwarmScreen(
                     Text(if (running) "Đang điều phối..." else "Khởi chạy nhiệm vụ", fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    "Một nhiệm vụ chạy 4 lượt API tuần tự. Mỗi vai trò có thể dùng provider và model riêng.",
+                    "Agent Meeting chạy 6 lượt API tuần tự, gồm một vòng Critic phản biện và Builder sửa đổi. Mỗi vai trò có thể dùng model riêng.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
@@ -686,8 +686,10 @@ private fun SwarmScreen(
 
         AgentCard("CORE", "Commander", stageLabel(stages, "commander_plan"), Violet, Icons.Rounded.Psychology, Modifier.fillMaxWidth())
         AgentCard("AGENT 01", "Researcher", stageLabel(stages, "researcher"), Cyan, Icons.Rounded.Search, Modifier.fillMaxWidth())
-        AgentCard("AGENT 02", "Builder", stageLabel(stages, "builder"), Green, Icons.Rounded.Code, Modifier.fillMaxWidth())
+        AgentCard("AGENT 02", "Builder · Draft", stageLabel(stages, "builder"), Green, Icons.Rounded.Code, Modifier.fillMaxWidth())
         AgentCard("AGENT 03", "Critic", stageLabel(stages, "critic"), Color(0xFFFFB86B), Icons.Rounded.Rule, Modifier.fillMaxWidth())
+        AgentCard("AGENT 02", "Builder · Revision", stageLabel(stages, "builder_revision"), Green, Icons.Rounded.EditNote, Modifier.fillMaxWidth())
+        AgentCard("CORE", "Commander · Synthesis", stageLabel(stages, "commander_synthesis"), Violet, Icons.Rounded.Gavel, Modifier.fillMaxWidth())
 
         if (stages.isNotEmpty()) {
             Text("TIẾN TRÌNH NHIỆM VỤ", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
