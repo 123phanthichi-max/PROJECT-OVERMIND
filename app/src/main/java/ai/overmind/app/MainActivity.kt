@@ -3,6 +3,7 @@ package ai.overmind.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -62,9 +63,11 @@ private val Cyan = Color(0xFF55D6D0)
 private val Green = Color(0xFF5CDBA5)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var swarmViewModel: SwarmViewModel
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { OvermindApp() }
+        swarmViewModel = ViewModelProvider(this)[SwarmViewModel::class.java]
+        setContent { OvermindApp(swarmViewModel) }
     }
 }
 
@@ -79,7 +82,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-private fun OvermindApp() {
+private fun OvermindApp(swarmViewModel: SwarmViewModel) {
     var selected by remember { mutableStateOf(Tab.Home) }
     var prompt by remember { mutableStateOf("") }
 
@@ -131,7 +134,7 @@ private fun OvermindApp() {
                 Tab.Chat -> ChatScreen(padding)
                 Tab.Settings -> ApiSettingsScreen(padding)
                 Tab.Access -> PermissionCenterScreen(padding)
-                Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it })
+                Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
                 Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
                 Tab.Workspace -> WorkspaceScreen(padding)
             }
@@ -711,26 +714,21 @@ private fun SwarmVisualizer(active: Boolean, completed: Boolean) {
 private fun SwarmScreen(
     padding: PaddingValues,
     missionDraft: String,
-    onPromptChange: (String) -> Unit
+    onPromptChange: (String) -> Unit,
+    viewModel: SwarmViewModel
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
-    var outcome by remember { mutableStateOf<MissionOutcome?>(null) }
-    val stages = remember { mutableStateListOf<AgentStage>() }
-    var completedTaskIds by remember { mutableStateOf(setOf<String>()) }
-    val missionHistory = remember { mutableStateListOf<StoredMission>() }
-    val busMessages = remember { mutableStateListOf<AgentBusMessage>() }
-    val boardTasks = remember { mutableStateListOf<BoardTask>() }
-    var newTaskTitle by remember { mutableStateOf("") }
-    var taskAssignee by remember { mutableStateOf("Builder") }
-    var assigneeMenuExpanded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        missionHistory.clear()
-        missionHistory.addAll(MissionStore.loadAll(context))
-    }
+    val running = viewModel.running
+    val errorMessage = viewModel.errorMessage
+    val outcome = viewModel.outcome
+    val stages = viewModel.stages
+    val completedTaskIds = viewModel.completedTaskIds
+    val missionHistory = viewModel.missionHistory
+    val busMessages = viewModel.busMessages
+    val boardTasks = viewModel.boardTasks
+    val newTaskTitle = viewModel.newTaskTitle
+    val taskAssignee = viewModel.taskAssignee
+    val assigneeMenuExpanded = viewModel.assigneeMenuExpanded
 
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -757,18 +755,8 @@ private fun SwarmScreen(
                         color = Panel,
                         shape = RoundedCornerShape(13.dp),
                         modifier = Modifier.fillMaxWidth().clickable {
-                            outcome = stored.outcome
-                            completedTaskIds = stored.completedTaskIds
-                            busMessages.clear()
-                            busMessages.addAll(AgentMessageBus.messages(context, stored.outcome.missionId).takeLast(60))
-                            boardTasks.clear()
-                            boardTasks.addAll(
-                                AgentMessageBus.ensureTasks(context, stored.outcome.missionId, stored.outcome.tasks)
-                                    .map { it.copy(completed = it.id in stored.completedTaskIds || it.completed) }
-                            )
+                            viewModel.restoreMission(stored)
                             onPromptChange(stored.outcome.mission)
-                            errorMessage = ""
-                            stages.clear()
                         }
                     ) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -783,15 +771,7 @@ private fun SwarmScreen(
                                 )
                             }
                             IconButton(
-                                onClick = {
-                                    MissionStore.delete(context, stored.outcome.missionId)
-                                    AgentMessageBus.deleteMission(context, stored.outcome.missionId)
-                                    missionHistory.removeAll { it.outcome.missionId == stored.outcome.missionId }
-                                    if (outcome?.missionId == stored.outcome.missionId) {
-                                        outcome = null
-                                        completedTaskIds = emptySet()
-                                    }
-                                },
+                                onClick = { viewModel.deleteMission(stored.outcome.missionId) },
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete mission", tint = Muted, modifier = Modifier.size(17.dp))
@@ -836,49 +816,7 @@ private fun SwarmScreen(
                     )
                 )
                 BouncyButton(
-                    onClick = {
-                        val mission = missionDraft.trim()
-                        if (mission.isNotBlank() && !running) {
-                            running = true
-                            errorMessage = ""
-                            outcome = null
-                            completedTaskIds = emptySet()
-                            stages.clear()
-                            busMessages.clear()
-                            boardTasks.clear()
-                            scope.launch {
-                                try {
-                                    val completedOutcome = AgentOrchestrator.runMission(
-                                        context = context,
-                                        mission = mission,
-                                        onMessage = { message ->
-                                            busMessages.add(message)
-                                            while (busMessages.size > 80) busMessages.removeAt(0)
-                                        }
-                                    ) { update ->
-                                        val index = stages.indexOfFirst { it.id == update.id }
-                                        if (index >= 0) stages[index] = update else stages.add(update)
-                                    }
-                                    outcome = completedOutcome
-                                    completedTaskIds = emptySet()
-                                    boardTasks.clear()
-                                    boardTasks.addAll(
-                                        AgentMessageBus.ensureTasks(context, completedOutcome.missionId, completedOutcome.tasks)
-                                    )
-                                    MissionStore.save(context, completedOutcome, completedTaskIds)
-                                    missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
-                                    missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
-                                    while (missionHistory.size > 30) missionHistory.removeAt(missionHistory.lastIndex)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    errorMessage = error.message ?: "Nhiệm vụ thất bại."
-                                } finally {
-                                    running = false
-                                }
-                            }
-                        }
-                    },
+                    onClick = { viewModel.startMission(missionDraft) },
                     enabled = missionDraft.isNotBlank() && !running,
                     modifier = Modifier.fillMaxWidth().height(49.dp),
                     shape = RoundedCornerShape(13.dp),
@@ -1029,13 +967,7 @@ private fun SwarmScreen(
                             Checkbox(
                                 checked = task.completed,
                                 onCheckedChange = { checked ->
-                                    val updated = AgentMessageBus.setCompleted(context, result.missionId, task.id, checked)
-                                    boardTasks.clear()
-                                    boardTasks.addAll(updated)
-                                    completedTaskIds = if (checked) completedTaskIds + task.id else completedTaskIds - task.id
-                                    MissionStore.updateTaskCompletion(context, result.missionId, completedTaskIds)
-                                    val historyIndex = missionHistory.indexOfFirst { it.outcome.missionId == result.missionId }
-                                    if (historyIndex >= 0) missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = completedTaskIds)
+                                    viewModel.setTaskCompleted(result.missionId, task.id, checked)
                                 },
                                 colors = CheckboxDefaults.colors(checkedColor = Green, uncheckedColor = Muted, checkmarkColor = Ink)
                             )
@@ -1055,12 +987,7 @@ private fun SwarmScreen(
                                         Text("${task.source} · ${task.assignee}", color = Color(0xFFFFB86B), fontSize = 9.sp)
                                     }
                                     BouncyButton(
-                                        onClick = {
-                                            boardTasks.clear()
-                                            boardTasks.addAll(AgentMessageBus.approveTask(context, result.missionId, task.id))
-                                            busMessages.clear()
-                                            busMessages.addAll(AgentMessageBus.messages(context, result.missionId).takeLast(80))
-                                        },
+                                        onClick = { viewModel.approveTask(result.missionId, task.id) },
                                         modifier = Modifier.height(36.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
@@ -1072,7 +999,7 @@ private fun SwarmScreen(
                     }
                     OutlinedTextField(
                         value = newTaskTitle,
-                        onValueChange = { newTaskTitle = it.take(180) },
+                        onValueChange = { viewModel.newTaskTitle = it.take(180) },
                         modifier = Modifier.fillMaxWidth().animateContentSize(),
                         placeholder = { Text("Đề xuất nhiệm vụ mới...", color = Muted, fontSize = 11.sp) },
                         singleLine = true,
@@ -1088,33 +1015,24 @@ private fun SwarmScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
                             OutlinedButton(
-                                onClick = { assigneeMenuExpanded = true },
+                                onClick = { viewModel.assigneeMenuExpanded = true },
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                             ) {
                                 Text(taskAssignee, color = White, fontSize = 10.sp)
                                 Icon(Icons.Rounded.ExpandMore, null, tint = Muted, modifier = Modifier.size(14.dp))
                             }
-                            DropdownMenu(expanded = assigneeMenuExpanded, onDismissRequest = { assigneeMenuExpanded = false }) {
+                            DropdownMenu(expanded = assigneeMenuExpanded, onDismissRequest = { viewModel.assigneeMenuExpanded = false }) {
                                 listOf("Commander", "Researcher", "Builder", "Critic").forEach { role ->
                                     DropdownMenuItem(
                                         text = { Text(role) },
-                                        onClick = { taskAssignee = role; assigneeMenuExpanded = false }
+                                        onClick = { viewModel.taskAssignee = role; viewModel.assigneeMenuExpanded = false }
                                     )
                                 }
                             }
                         }
                         BouncyButton(
-                            onClick = {
-                                try {
-                                    val task = AgentMessageBus.proposeTask(context, result.missionId, newTaskTitle, taskAssignee)
-                                    boardTasks.add(task)
-                                    busMessages.addAll(AgentMessageBus.messages(context, result.missionId).takeLast(1))
-                                    newTaskTitle = ""
-                                } catch (error: Exception) {
-                                    errorMessage = error.message ?: "Không thể tạo task."
-                                }
-                            },
+                            onClick = { viewModel.proposeTask(result.missionId) },
                             enabled = newTaskTitle.isNotBlank(),
                             modifier = Modifier.weight(1f).height(43.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
