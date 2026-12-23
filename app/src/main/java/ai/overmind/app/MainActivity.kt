@@ -217,7 +217,7 @@ private fun HomeScreen(
                             cursorColor = Cyan
                         )
                     )
-                    Button(
+                    BouncyButton(
                         onClick = onRun,
                         modifier = Modifier.fillMaxWidth().height(49.dp),
                         shape = RoundedCornerShape(14.dp),
@@ -1053,6 +1053,8 @@ private fun SwarmScreen(
                                         onClick = {
                                             boardTasks.clear()
                                             boardTasks.addAll(AgentMessageBus.approveTask(context, result.missionId, task.id))
+                                            busMessages.clear()
+                                            busMessages.addAll(AgentMessageBus.messages(context, result.missionId).takeLast(80))
                                         },
                                         modifier = Modifier.height(36.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
