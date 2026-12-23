@@ -3,6 +3,7 @@ package ai.overmind.app
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.CancellationException
 
 data class AgentToolResult(
     val toolName: String,
@@ -79,6 +80,8 @@ object AgentToolRegistry {
                 "web.open" -> AgentToolResult("web.open", true, WebResearchTool.openPage(args.optString("url")))
                 else -> AgentToolResult(name, false, "Công cụ không tồn tại.")
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             AgentToolResult("invalid_request", false, error.message ?: "Yêu cầu công cụ không hợp lệ.")
         }
