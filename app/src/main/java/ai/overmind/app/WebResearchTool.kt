@@ -171,7 +171,8 @@ object WebResearchTool {
                 val mediaType = body.contentType()
                 val type = mediaType?.toString().orEmpty()
                 require(mediaType != null && (
-                    mediaType.type.equals("text", true) ||
+                    (mediaType.type.equals("text", true) &&
+                        (mediaType.subtype.equals("html", true) || mediaType.subtype.equals("plain", true))) ||
                         (mediaType.type.equals("application", true) &&
                             mediaType.subtype.equals("xhtml+xml", true))
                     )) {
@@ -253,6 +254,8 @@ object WebResearchTool {
                 (bytes[2] <= 0x01 || bytes[2] == 0x0d && bytes[3] == 0xb8)) return false
             // 6to4 embeds an IPv4 address and can tunnel to non-public targets.
             if (first == 0x20 && second == 0x02) return false
+            // 3fff::/20 is reserved for IPv6 documentation examples.
+            if (first == 0x3f && second == 0xff && (bytes[2] and 0xf0) == 0x00) return false
             return true
         }
         return false
