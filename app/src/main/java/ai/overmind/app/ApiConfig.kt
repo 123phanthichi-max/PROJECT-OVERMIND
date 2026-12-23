@@ -78,7 +78,11 @@ object AgentRouteStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val provider = prefs.getString("${role}_provider", null)
             ?: ApiConfigStore.providerId(context)
-        val fallback = ApiProviders.byId(provider).defaultModel.ifBlank { ApiConfigStore.model(context) }
+        val fallback = if (provider == ApiConfigStore.providerId(context)) {
+            ApiConfigStore.model(context)
+        } else {
+            ApiProviders.byId(provider).defaultModel.ifBlank { ApiConfigStore.model(context) }
+        }
         val model = prefs.getString("${role}_model", null) ?: fallback
         return AgentModelRoute(provider, model)
     }
