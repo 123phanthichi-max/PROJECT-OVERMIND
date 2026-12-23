@@ -437,7 +437,7 @@ object AgentOrchestrator {
                 appendLine()
                 appendLine("MESSAGE BUS INBOX:")
                 inbox.forEach { message ->
-                    appendLine("[${message.sender} → ${message.recipient}]")
+                    appendLine("[\${message.sender} → \${message.recipient}]")
                     appendLine(message.content)
                 }
             }
@@ -447,7 +447,7 @@ object AgentOrchestrator {
             onMessage(AgentMessageBus.publish(context, missionId, sender, recipient, content))
         }
 
-        val stageId = "task_${taskId}"
+        val stageId = "task_\${taskId}"
         publish(assignee, "Swarm", "Agent được đánh thức để thực hiện task: $taskTitle")
         onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Agent đang thực thi task đã duyệt."))
 
@@ -459,9 +459,7 @@ object AgentOrchestrator {
                 Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
                 chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
                 Trả lời bằng tiếng Việt, nêu kết quả, giới hạn và bước tiếp theo.
-            """.trimIndent() + "
-
-" + AgentToolRegistry.instructionsFor(context, routeRole)
+            """.trimIndent() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
 
             val firstOutput = ApiCompatibleClient.chat(
                 context = context,
@@ -476,20 +474,17 @@ object AgentOrchestrator {
             for (step in 0 until 2) {
                 val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
                 toolAudit += toolResult
-                onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
-                history.add("user" to "KẾT QUẢ CÔNG CỤ:
-${toolResult.auditLine()}
-${toolResult.summary}
-Hãy tiếp tục task.")
+                onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ \${toolResult.toolName}..."))
+                history.add(
+                    "user" to "KẾT QUẢ CÔNG CỤ:\n\${toolResult.auditLine()}\n\${toolResult.summary}\nHãy tiếp tục task."
+                )
                 currentOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = history.toList(),
                     systemPrompt = systemPrompt + if (step == 0) {
-                        "
-Có thể yêu cầu thêm tối đa một công cụ nếu thật sự cần."
+                        "\nCó thể yêu cầu thêm tối đa một công cụ nếu thật sự cần."
                     } else {
-                        "
-Đã hết lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
+                        "\nĐã hết lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
                     },
                     route = route
                 ).take(10000)
@@ -498,23 +493,17 @@ Có thể yêu cầu thêm tối đa một công cụ nếu thật sự cần."
 
             val result = if (toolAudit.isEmpty()) firstOutput else buildString {
                 append(currentOutput)
-                append("
-
-NHẬT KÝ CÔNG CỤ
-")
-                toolAudit.forEach { append(it.auditLine()).append('
-').append(it.summary).append('
-') }
+                append("\n\nNHẬT KÝ CÔNG CỤ\n")
+                toolAudit.forEach { append(it.auditLine()).append('\n').append(it.summary).append('\n') }
             }.take(12000)
-            publish(assignee, "Commander", "Task đã hoàn thành: $taskTitle
-$result".take(1800))
+            publish(assignee, "Commander", "Task đã hoàn thành: $taskTitle\n$result".take(1800))
             onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.COMPLETED, "Agent đã trả kết quả.", result))
             result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.FAILED, error.message ?: "Task thất bại."))
-            throw IllegalStateException("$assignee không hoàn thành được task: ${error.message ?: "Lỗi API"}", error)
+            throw IllegalStateException("$assignee không hoàn thành được task: \${error.message ?: "Lỗi API"}", error)
         }
     }
 
