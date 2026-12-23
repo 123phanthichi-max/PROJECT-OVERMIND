@@ -978,7 +978,7 @@ private fun SwarmScreen(
                                         task.running -> "${task.assignee} đang thực thi..."
                                         task.completed -> "${task.assignee} · hoàn thành"
                                         task.error.isNotBlank() -> "${task.assignee} · thực thi thất bại"
-                                        else -> "${task.assignee} · đã duyệt, đang chờ"
+                                        else -> "${task.assignee} · đã duyệt, sẵn sàng chạy"
                                     },
                                     color = when {
                                         task.running -> Cyan
@@ -993,9 +993,9 @@ private fun SwarmScreen(
                                     Text(task.result.take(220), color = Muted, fontSize = 9.sp, lineHeight = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (task.error.isNotBlank() && !task.running) {
+                            if (!task.running && !task.completed) {
                                 TextButton(onClick = { viewModel.retryTask(result.missionId, task.id) }) {
-                                    Text("Thử lại", color = Cyan, fontSize = 9.sp)
+                                    Text(if (task.error.isNotBlank()) "Thử lại" else "Chạy", color = Cyan, fontSize = 9.sp)
                                 }
                             }
                         }
