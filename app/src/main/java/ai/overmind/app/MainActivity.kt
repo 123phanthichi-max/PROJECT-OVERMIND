@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 private val Ink = Color(0xFF090D18)
 private val Panel = Color(0xFF121A2A)
@@ -868,6 +869,8 @@ private fun SwarmScreen(
                                     missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
                                     missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
                                     while (missionHistory.size > 30) missionHistory.removeAt(missionHistory.lastIndex)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (error: Exception) {
                                     errorMessage = error.message ?: "Nhiệm vụ thất bại."
                                 } finally {
@@ -1565,6 +1568,8 @@ private fun ChatScreen(padding: PaddingValues) {
                                     time = "API RESPONSE"
                                 )
                             )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (error: Exception) {
                             messages.add(
                                 ChatMessage(
