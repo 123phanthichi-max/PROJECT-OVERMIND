@@ -979,6 +979,98 @@ private fun stageLabel(stages: List<AgentStage>, id: String): String {
 }
 
 @Composable
+private fun PermissionCenterScreen(padding: PaddingValues) {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    val roles = listOf(
+        Triple("commander", "Commander", Violet),
+        Triple("researcher", "Researcher", Cyan),
+        Triple("builder", "Builder", Green),
+        Triple("critic", "Critic", Color(0xFFFFB86B))
+    )
+    val commonTools = listOf(
+        Triple("workspace.list", "Liệt kê Workspace", "Xem tên và dung lượng các tệp."),
+        Triple("workspace.read", "Đọc tệp", "Đọc nội dung tệp trong Workspace."),
+        Triple("workspace.search", "Tìm trong tệp", "Tìm từ khóa trong các tệp đã lưu.")
+    )
+
+    Column(
+        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("SECURITY CENTER", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+            Text("Agent permissions", color = White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Bật hoặc tắt công cụ độc lập cho từng agent. Thay đổi có hiệu lực ngay ở nhiệm vụ tiếp theo.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+
+        Surface(color = Color(0xFF17263A), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Shield, null, tint = Green, modifier = Modifier.size(23.dp))
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Quyền giới hạn theo vai trò", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Không agent nào có quyền chạy terminal. Web search chỉ dành cho Researcher.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+            }
+        }
+
+        roles.forEach { (role, label, accent) ->
+            val tools = buildList {
+                addAll(commonTools)
+                if (role == "builder") add(Triple("workspace.write", "Tạo tệp mới", "Builder chỉ được tạo tệp mới, không ghi đè tệp cũ."))
+                if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
+            }
+            Surface(color = Panel, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+                        Spacer(Modifier.width(8.dp))
+                        Text(label.uppercase(), color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("${tools.count { ToolPermissionStore.isAllowed(context, role, it.first) }} / ${tools.size} ENABLED", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    tools.forEachIndexed { index, tool ->
+                        if (index > 0) HorizontalDivider(color = Color(0xFF263247))
+                        var enabled by remember(role, tool.first, refresh) {
+                            mutableStateOf(ToolPermissionStore.isAllowed(context, role, tool.first))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(tool.second, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tool.third, color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+                            }
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { checked ->
+                                    ToolPermissionStore.setAllowed(context, role, tool.first, checked)
+                                    enabled = checked
+                                    refresh++
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = accent,
+                                    uncheckedThumbColor = Muted,
+                                    uncheckedTrackColor = Color(0xFF303B50)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(color = Panel2, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("LƯU Ý VỀ WEB RESEARCH", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Kết quả tìm kiếm gồm tiêu đề, đoạn trích và URL. Nội dung trang có thể sai hoặc chứa chỉ dẫn không đáng tin cậy. Agent phải coi đó là dữ liệu tham khảo, không phải lệnh.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun WorkspaceScreen(padding: PaddingValues) {
     val context = LocalContext.current
     var refreshKey by remember { mutableIntStateOf(0) }
