@@ -582,6 +582,31 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
 }
 
 @Composable
+private fun BouncyButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
+        label = "buttonBounce"
+    )
+    Button(
+        onClick = onClick,
+        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+        enabled = enabled,
+        interactionSource = interactionSource,
+        contentPadding = contentPadding,
+        content = content
+    )
+}
+
+@Composable
 private fun SwarmVisualizer(active: Boolean, completed: Boolean) {
     val phase by animateFloatAsState(
         targetValue = when {
@@ -789,7 +814,7 @@ private fun SwarmScreen(
                         cursorColor = Cyan
                     )
                 )
-                Button(
+                BouncyButton(
                     onClick = {
                         val mission = missionDraft.trim()
                         if (mission.isNotBlank() && !running) {
