@@ -53,12 +53,21 @@ object ApiConfigStore {
         return prefs.getString("base_url", ApiProviders.byId(id).defaultBaseUrl) ?: ApiProviders.byId(id).defaultBaseUrl
     }
 
+    fun customBaseUrl(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.getString("custom_base_url", null)
+        return saved ?: if (providerId(context) == "custom") baseUrl(context) else ""
+    }
+
     fun save(context: Context, providerId: String, model: String, baseUrl: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("provider", providerId)
             .putString("model", model.trim())
             .putString("base_url", baseUrl.trim().trimEnd('/'))
-            .apply()
+        if (providerId == "custom") {
+            editor.putString("custom_base_url", baseUrl.trim().trimEnd('/'))
+        }
+        editor.apply()
     }
 }
 
@@ -119,7 +128,7 @@ object AgentRouteStore {
             if (!ApiKeyVault.hasKey(context, route.providerId)) {
                 issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
             }
-            if (route.providerId == "custom" && !ApiConfigStore.baseUrl(context).startsWith("https://")) {
+            if (route.providerId == "custom" && !ApiConfigStore.customBaseUrl(context).startsWith("https://")) {
                 issues += "${labels[role]}: Custom endpoint cần HTTPS trong API Settings."
             }
             issues
@@ -224,7 +233,7 @@ object ApiCompatibleClient {
         val key = ApiKeyVault.load(context, providerId)
             ?: error("Chưa có API key cho nhà cung cấp $providerId. Hãy thêm khóa trong Cài đặt API.")
         val provider = ApiProviders.byId(providerId)
-        val baseUrl = (if (providerId == "custom") ApiConfigStore.baseUrl(context) else provider.defaultBaseUrl).trimEnd('/')
+        val baseUrl = (if (providerId == "custom") ApiConfigStore.customBaseUrl(context) else provider.defaultBaseUrl).trimEnd('/')
         val model = route?.model ?: ApiConfigStore.model(context)
         require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
