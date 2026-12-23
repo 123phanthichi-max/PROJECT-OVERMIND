@@ -719,6 +719,7 @@ private fun SwarmScreen(
 ) {
     val context = LocalContext.current
     val running = viewModel.running
+    val activeTaskRuns = viewModel.activeTaskRuns
     val errorMessage = viewModel.errorMessage
     val outcome = viewModel.outcome
     val stages = viewModel.stages
@@ -741,7 +742,7 @@ private fun SwarmScreen(
             Text("Điều phối song song, trao đổi kết quả và phản biện có kiểm soát.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
         }
 
-        SwarmVisualizer(active = running, completed = outcome != null)
+        SwarmVisualizer(active = running || activeTaskRuns > 0, completed = outcome != null)
 
         if (missionHistory.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -817,7 +818,7 @@ private fun SwarmScreen(
                 )
                 BouncyButton(
                     onClick = { viewModel.startMission(missionDraft) },
-                    enabled = missionDraft.isNotBlank() && !running,
+                    enabled = missionDraft.isNotBlank() && !running && activeTaskRuns == 0,
                     modifier = Modifier.fillMaxWidth().height(49.dp),
                     shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -825,14 +826,21 @@ private fun SwarmScreen(
                         disabledContainerColor = Color(0xFF34364A)
                     )
                 ) {
-                    if (running) {
+                    if (running || activeTaskRuns > 0) {
                         CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = Color.White)
                         Spacer(Modifier.width(9.dp))
                     } else {
                         Icon(Icons.Rounded.PlayArrow, null)
                         Spacer(Modifier.width(7.dp))
                     }
-                    Text(if (running) "Đang điều phối..." else "Khởi chạy nhiệm vụ", fontWeight = FontWeight.Bold)
+                    Text(
+                        when {
+                            running -> "Đang điều phối..."
+                            activeTaskRuns > 0 -> "Agent đang thực thi task..."
+                            else -> "Khởi chạy nhiệm vụ"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Text(
                     "Swarm stage: Researcher và Builder chạy song song sau kế hoạch; Critic đánh giá kết quả kết hợp; Builder sửa đổi; Commander tổng hợp. Giới hạn lượt gọi và quyền công cụ vẫn được giữ.",
@@ -844,8 +852,8 @@ private fun SwarmScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("ĐỘI AGENT", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.weight(1f))
-            Text(if (running) "WORKING" else if (outcome != null) "COMPLETED" else "STANDBY",
-                color = if (running) Cyan else if (outcome != null) Green else Muted,
+            Text(if (running || activeTaskRuns > 0) "WORKING" else if (outcome != null) "COMPLETED" else "STANDBY",
+                color = if (running || activeTaskRuns > 0) Cyan else if (outcome != null) Green else Muted,
                 fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
 
