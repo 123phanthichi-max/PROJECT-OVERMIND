@@ -97,7 +97,7 @@ object AgentOrchestrator {
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
-                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu tối đa một công cụ nữa."
+                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu tối đa một công cụ nữa.")
                     val nextPrompt = if (toolStep == 0) {
                         toolAwarePrompt + "\nCó thể yêu cầu thêm tối đa một công cụ nếu cần; nếu không, hãy hoàn tất câu trả lời."
                     } else {
