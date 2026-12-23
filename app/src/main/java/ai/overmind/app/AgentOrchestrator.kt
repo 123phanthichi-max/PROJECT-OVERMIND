@@ -305,7 +305,7 @@ object AgentOrchestrator {
     }
 
     private fun extractTasks(plan: String, mission: String): List<MissionTask> {
-        val taskPattern = Regex("""^(?:[-*•]|\\d+[.)])\\s+(.+)$""")
+        val taskPattern = Regex("""^(?:[-*•]|\d+[.)])\s+(.+)$""")
         val candidates = plan.lines()
             .map { it.trim().removePrefix("**").removeSuffix("**").trim() }
             .mapNotNull { line ->
