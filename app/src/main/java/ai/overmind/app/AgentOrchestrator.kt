@@ -3,6 +3,7 @@ package ai.overmind.app
 import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 data class AgentStage(
     val id: String,
@@ -153,7 +154,7 @@ object AgentOrchestrator {
 
         // Independent research and first-draft work run concurrently.
         // The parallel stage is bounded to two agents and rejoins before review.
-        val parallelResults = kotlinx.coroutines.coroutineScope {
+        val parallelResults = coroutineScope {
             val researchJob = async {
                 runRole(
                     id = "researcher",
