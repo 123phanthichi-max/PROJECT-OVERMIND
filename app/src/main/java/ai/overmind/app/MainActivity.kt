@@ -783,6 +783,7 @@ private fun SwarmScreen(
                             IconButton(
                                 onClick = {
                                     MissionStore.delete(context, stored.outcome.missionId)
+                                    AgentMessageBus.deleteMission(context, stored.outcome.missionId)
                                     missionHistory.removeAll { it.outcome.missionId == stored.outcome.missionId }
                                     if (outcome?.missionId == stored.outcome.missionId) {
                                         outcome = null
