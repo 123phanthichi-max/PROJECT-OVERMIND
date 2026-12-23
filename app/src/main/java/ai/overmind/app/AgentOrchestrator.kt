@@ -437,7 +437,7 @@ object AgentOrchestrator {
                 appendLine()
                 appendLine("MESSAGE BUS INBOX:")
                 inbox.forEach { message ->
-                    appendLine("[\${message.sender} → \${message.recipient}]")
+                    appendLine("[${message.sender} → ${message.recipient}]")
                     appendLine(message.content)
                 }
             }
@@ -447,7 +447,7 @@ object AgentOrchestrator {
             onMessage(AgentMessageBus.publish(context, missionId, sender, recipient, content))
         }
 
-        val stageId = "task_\${taskId}"
+        val stageId = "task_${taskId}"
         publish(assignee, "Swarm", "Agent được đánh thức để thực hiện task: $taskTitle")
         onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Agent đang thực thi task đã duyệt."))
 
@@ -474,9 +474,9 @@ object AgentOrchestrator {
             for (step in 0 until 2) {
                 val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
                 toolAudit += toolResult
-                onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ \${toolResult.toolName}..."))
+                onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
                 history.add(
-                    "user" to "KẾT QUẢ CÔNG CỤ:\n\${toolResult.auditLine()}\n\${toolResult.summary}\nHãy tiếp tục task."
+                    "user" to "KẾT QUẢ CÔNG CỤ:\n${toolResult.auditLine()}\n${toolResult.summary}\nHãy tiếp tục task."
                 )
                 currentOutput = ApiCompatibleClient.chat(
                     context = context,
@@ -503,7 +503,7 @@ object AgentOrchestrator {
             throw cancelled
         } catch (error: Exception) {
             onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.FAILED, error.message ?: "Task thất bại."))
-            throw IllegalStateException("$assignee không hoàn thành được task: \${error.message ?: "Lỗi API"}", error)
+            throw IllegalStateException("$assignee không hoàn thành được task: ${error.message ?: "Lỗi API"}", error)
         }
     }
 
