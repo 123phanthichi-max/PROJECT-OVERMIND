@@ -35,7 +35,7 @@ object AgentMessageBus {
     private const val PREFS = "overmind_agent_bus"
     private const val KEY_MESSAGES = "messages"
     private const val KEY_TASKS = "tasks"
-    private const val MAX_MESSAGES = 500
+    private const val MAX_MESSAGES = 160
     private const val MAX_TASKS = 120
     private val roles = setOf("Commander", "Researcher", "Builder", "Critic", "User", "Swarm")
 
@@ -54,7 +54,7 @@ object AgentMessageBus {
             missionId = missionId,
             sender = sender,
             recipient = recipient,
-            content = content.take(5000),
+            content = content.take(1800),
             createdAt = System.currentTimeMillis()
         )
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
