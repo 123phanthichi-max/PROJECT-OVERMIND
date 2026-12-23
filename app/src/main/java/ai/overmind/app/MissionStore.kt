@@ -80,6 +80,7 @@ object MissionStore {
                     .put("title", task.title)
                     .put("assignee", task.assignee)
                     .put("source", task.source)
+                    .put("approved", task.approved)
             )
         }
         val completed = JSONArray()
@@ -111,7 +112,8 @@ object MissionStore {
                             id = task.optString("id"),
                             title = task.optString("title"),
                             assignee = task.optString("assignee", "Builder"),
-                            source = task.optString("source", "Commander plan")
+                            source = task.optString("source", "Commander plan"),
+                            approved = task.optBoolean("approved", true)
                         )
                     )
                 }
