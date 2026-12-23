@@ -7,13 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -586,15 +581,14 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
 
 @Composable
 private fun SwarmVisualizer(active: Boolean, completed: Boolean) {
-    val transition = rememberInfiniteTransition(label = "swarm-pulse")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (active) 1150 else 2600),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse"
+    val phase by animateFloatAsState(
+        targetValue = when {
+            active -> 1f
+            completed -> 0.68f
+            else -> 0.24f
+        },
+        animationSpec = spring(stiffness = 180f),
+        label = "swarm-pulse"
     )
     val status = when {
         active -> "PARALLEL AGENTS ACTIVE"
