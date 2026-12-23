@@ -78,6 +78,26 @@ object AgentOrchestrator {
             userPrompt: String
         ): String {
             val route = AgentRouteStore.get(context, routeRole)
+            val inbox = AgentMessageBus.messages(context, missionId)
+                .filter { it.recipient == agent }
+                .takeLast(3)
+            val agentInput = buildString {
+                append(userPrompt)
+                if (inbox.isNotEmpty()) {
+                    append("\n\nMESSAGE BUS INBOX · THÔNG ĐIỆP GỬI RIÊNG CHO ")
+                    append(agent.uppercase())
+                    append("\n")
+                    inbox.forEach { message ->
+                        append("\n[")
+                        append(message.sender)
+                        append(" → ")
+                        append(message.recipient)
+                        append("]\n")
+                        append(message.content)
+                        append("\n")
+                    }
+                }
+            }.take(14000)
             val providerLabel = ApiProviders.byId(route.providerId).label
             publishBus(agent, "Swarm", "Đang suy nghĩ: $title · $providerLabel / ${route.model}")
             onStageChanged(
@@ -90,7 +110,7 @@ object AgentOrchestrator {
                 val toolAwarePrompt = systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
                 val firstOutput = ApiCompatibleClient.chat(
                     context = context,
-                    history = listOf("user" to userPrompt.take(14000)),
+                    history = listOf("user" to agentInput),
                     systemPrompt = toolAwarePrompt,
                     route = route
                 ).take(12000)
@@ -98,7 +118,7 @@ object AgentOrchestrator {
                 var currentOutput = firstOutput
                 val toolAudit = mutableListOf<AgentToolResult>()
                 val toolHistory = mutableListOf(
-                    "user" to userPrompt.take(10000),
+                    "user" to agentInput.take(10000),
                     "assistant" to firstOutput
                 )
                 for (toolStep in 0 until 2) {
