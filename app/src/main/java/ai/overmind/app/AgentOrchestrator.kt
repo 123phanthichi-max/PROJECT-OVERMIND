@@ -154,8 +154,8 @@ object AgentOrchestrator {
 
         // Independent research and first-draft work run concurrently.
         // The parallel stage is bounded to two agents and rejoins before review.
-        val parallelResults = coroutineScope {
-            val researchJob = async {
+        val parallelResults: Pair<String, String> = coroutineScope {
+            val researchJob = this.async {
                 runRole(
                     id = "researcher",
                     agent = "Researcher",
@@ -182,7 +182,7 @@ object AgentOrchestrator {
                     """.trimIndent()
                 )
             }
-            val buildJob = async {
+            val buildJob = this.async {
                 runRole(
                     id = "builder",
                     agent = "Builder",
