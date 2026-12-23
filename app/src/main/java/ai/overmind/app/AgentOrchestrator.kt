@@ -41,7 +41,7 @@ data class MissionOutcome(
 )
 
 /**
- * Runs a six-turn agent workflow:
+ * Runs a six-stage agent workflow:
  * Commander plans, Researcher analyses, Builder drafts, Critic reviews,
  * Builder revises against the review, and Commander synthesizes the decision.
  * Every role uses its configured provider/model route.
@@ -336,7 +336,7 @@ object AgentOrchestrator {
             appendLine(revision)
             appendLine()
             appendLine("### Giới hạn hiện tại")
-            append("Quy trình có 6 lượt gọi API: Commander lập kế hoạch; Researcher và Builder chạy song song; Critic phản biện; Builder sửa đổi; Commander tổng hợp. Web và Workspace vẫn chịu kiểm soát bởi Permission Center. Không có quyền terminal.")
+            append("Quy trình có 6 lượt agent chính: Commander lập kế hoạch; Researcher và Builder chạy song song; Critic phản biện; Builder sửa đổi; Commander tổng hợp. Các lượt gọi tool bổ sung được giới hạn riêng. Web và Workspace vẫn chịu kiểm soát bởi Permission Center. Không có quyền terminal.")
         }
 
         return MissionOutcome(
