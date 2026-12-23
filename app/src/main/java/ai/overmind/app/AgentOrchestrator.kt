@@ -26,14 +26,16 @@ data class MissionOutcome(
     val research: String,
     val build: String,
     val review: String,
+    val revision: String,
+    val synthesis: String,
     val finalOutput: String
 )
 
 /**
- * Coordinates role-based agent turns through the user's configured API provider.
- *
- * Each role can use its own provider, model ID, and locally stored provider key.
- * Calls are sequential so each role can consume the previous role's output.
+ * Runs a six-turn agent workflow:
+ * Commander plans, Researcher analyses, Builder drafts, Critic reviews,
+ * Builder revises against the review, and Commander synthesizes the decision.
+ * Every role uses its configured provider/model route.
  */
 object AgentOrchestrator {
     suspend fun runMission(
@@ -80,10 +82,7 @@ object AgentOrchestrator {
             } catch (error: Exception) {
                 onStageChanged(
                     AgentStage(
-                        id,
-                        agent,
-                        title,
-                        StageStatus.FAILED,
+                        id, agent, title, StageStatus.FAILED,
                         error.message ?: "Không thể gọi model."
                     )
                 )
@@ -132,15 +131,14 @@ object AgentOrchestrator {
         val build = runRole(
             id = "builder",
             agent = "Builder",
-            title = "Tạo phương án thực hiện",
+            title = "Tạo phương án ban đầu",
             routeRole = "builder",
             systemPrompt = """
                 Bạn là Builder trong nhóm PROJECT-OVERMIND.
                 Tạo đầu ra thực tế nhất theo nhiệm vụ: thiết kế, mã nguồn, quy trình
                 hoặc bản kế hoạch triển khai. Tuân theo giới hạn và dữ liệu đã cho.
                 Không nói rằng bạn đã sửa repo, chạy lệnh, triển khai máy chủ hoặc
-                tạo tệp nếu không có công cụ tương ứng. Ghi rõ những gì cần làm tiếp.
-                Trả lời bằng tiếng Việt.
+                tạo tệp nếu không có công cụ tương ứng. Trả lời bằng tiếng Việt.
             """.trimIndent(),
             userPrompt = """
                 NHIỆM VỤ:
@@ -158,51 +156,123 @@ object AgentOrchestrator {
 
         val review = runRole(
             id = "critic",
-            agent = "critic",
-            title = "Phản biện và kiểm tra",
+            agent = "Critic",
+            title = "Phản biện trong Agent Meeting",
             routeRole = "critic",
             systemPrompt = """
                 Bạn là Critic, reviewer độc lập của PROJECT-OVERMIND.
                 Tìm lỗi logic, điểm thiếu, giả định yếu, rủi ro bảo mật và cách kiểm chứng.
-                Không chỉ trích chung chung. Đưa ra sửa đổi cụ thể và phân loại
-                vấn đề nghiêm trọng / nên cải thiện / tùy chọn. Không tuyên bố đã
-                chạy test hay xác minh điều gì nếu chưa có công cụ. Trả lời tiếng Việt.
+                Đưa ra phản hồi cụ thể để Builder có thể sửa ngay. Phân loại:
+                nghiêm trọng / nên cải thiện / tùy chọn. Không tuyên bố đã chạy test
+                hay xác minh điều gì nếu chưa có công cụ. Trả lời tiếng Việt.
+            """.trimIndent(),
+            userPrompt = """
+                AGENT MEETING
+
+                NHIỆM VỤ:
+                $cleanMission
+
+                KẾ HOẠCH:
+                $plan
+
+                PHÂN TÍCH:
+                $research
+
+                BẢN NHÁP CỦA BUILDER:
+                $build
+
+                Hãy phản biện bản nháp. Nêu rõ lỗi, mâu thuẫn, phần thiếu,
+                mức độ ưu tiên và hướng sửa có thể hành động.
+            """.trimIndent()
+        )
+
+        val revision = runRole(
+            id = "builder_revision",
+            agent = "Builder",
+            title = "Sửa phương án theo phản biện",
+            routeRole = "builder",
+            systemPrompt = """
+                Bạn là Builder trong vòng sửa đổi của PROJECT-OVERMIND.
+                Đọc phản biện của Critic một cách nghiêm túc. Sửa trực tiếp các vấn đề
+                hợp lý, giải thích ngắn gọn điểm nào đã thay đổi và điểm nào không
+                chấp nhận kèm lý do. Không tuyên bố đã thực thi công cụ hoặc sửa tệp
+                thật nếu không có công cụ. Trả lời bằng tiếng Việt.
             """.trimIndent(),
             userPrompt = """
                 NHIỆM VỤ:
                 $cleanMission
 
-                KẾ HOẠCH CỦA COMMANDER:
-                $plan
-
-                PHÂN TÍCH CỦA RESEARCHER:
-                $research
-
-                ĐẦU RA CỦA BUILDER:
+                BẢN NHÁP BAN ĐẦU:
                 $build
 
-                Hãy review toàn bộ chuỗi lập kế hoạch, phân tích và phương án thực hiện.
-                Chỉ ra mâu thuẫn giữa các agent, điểm thiếu và đề xuất chỉnh sửa cụ thể.
+                PHẢN BIỆN CỦA CRITIC:
+                $review
+
+                Hãy tạo PHIÊN BẢN ĐÃ SỬA hoàn chỉnh. Ưu tiên xử lý mọi vấn đề nghiêm trọng.
+            """.trimIndent()
+        )
+
+        val synthesis = runRole(
+            id = "commander_synthesis",
+            agent = "Commander",
+            title = "Tổng hợp quyết định cuối",
+            routeRole = "commander",
+            systemPrompt = """
+                Bạn là Commander, chủ trì tổng kết Agent Meeting.
+                Đối chiếu nhiệm vụ, kế hoạch, phân tích, phản biện và bản sửa đổi.
+                Đưa ra kết luận cuối rõ ràng: phương án được chọn, lý do, rủi ro còn lại,
+                các bước tiếp theo và tiêu chí nghiệm thu. Không khẳng định việc chưa
+                được thực thi hoặc kiểm chứng. Trả lời tiếng Việt.
+            """.trimIndent(),
+            userPrompt = """
+                TỔNG HỢP CUỘC HỌP AGENT
+
+                NHIỆM VỤ:
+                $cleanMission
+
+                KẾ HOẠCH:
+                $plan
+
+                PHÂN TÍCH:
+                $research
+
+                BẢN NHÁP:
+                $build
+
+                PHẢN BIỆN:
+                $review
+
+                BẢN ĐÃ SỬA:
+                $revision
+
+                Hãy đưa ra quyết định cuối cùng và kế hoạch hành động tiếp theo.
             """.trimIndent()
         )
 
         val finalOutput = buildString {
-            appendLine("## Kết quả điều phối")
+            appendLine("## Quyết định cuối của Agent Meeting")
             appendLine()
-            appendLine("### Kế hoạch của Commander")
+            appendLine(synthesis)
+            appendLine()
+            appendLine("## Dấu vết thảo luận")
+            appendLine()
+            appendLine("### Commander · Kế hoạch")
             appendLine(plan)
             appendLine()
-            appendLine("### Phân tích của Researcher")
+            appendLine("### Researcher · Phân tích")
             appendLine(research)
             appendLine()
-            appendLine("### Đầu ra của Builder")
+            appendLine("### Builder · Bản nháp")
             appendLine(build)
             appendLine()
-            appendLine("### Phản biện của Critic")
+            appendLine("### Critic · Phản biện")
             appendLine(review)
             appendLine()
-            appendLine("### Ghi chú")
-            append("Đây là kết quả của 4 lượt gọi API tuần tự. Mỗi vai trò có thể dùng model và nhà cung cấp riêng. Các agent chưa có quyền tự chạy terminal, duyệt web hoặc sửa tệp trong phiên bản này.")
+            appendLine("### Builder · Bản sửa đổi")
+            appendLine(revision)
+            appendLine()
+            appendLine("### Giới hạn hiện tại")
+            append("Đây là 6 lượt gọi API tuần tự. Các agent chưa có quyền tự chạy terminal, duyệt web hoặc sửa tệp trong phiên bản này. Kết quả là đề xuất từ model, chưa phải bằng chứng thực thi.")
         }
 
         return MissionOutcome(
@@ -212,6 +282,8 @@ object AgentOrchestrator {
             research = research,
             build = build,
             review = review,
+            revision = revision,
+            synthesis = synthesis,
             finalOutput = finalOutput
         )
     }
