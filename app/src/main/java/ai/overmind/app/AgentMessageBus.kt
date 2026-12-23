@@ -21,7 +21,10 @@ data class BoardTask(
     val assignee: String,
     val approved: Boolean,
     val completed: Boolean,
-    val createdAt: Long
+    val createdAt: Long,
+    val running: Boolean = false,
+    val result: String = "",
+    val error: String = ""
 )
 
 /**
@@ -129,12 +132,41 @@ object AgentMessageBus {
     @Synchronized
     fun approveTask(context: Context, missionId: String, taskId: String): List<BoardTask> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val current = readTasks(prefs.getString(KEY_TASKS, null))
+        val target = current.firstOrNull { it.missionId == missionId && it.id == taskId }
+        if (target != null && !target.approved && !target.completed) {
+            val all = current.map { task ->
+                if (task.missionId == missionId && task.id == taskId) {
+                    task.copy(approved = true, running = true, error = "")
+                } else task
+            }
+            saveTasks(prefs, all)
+            publish(context, missionId, "Commander", target.assignee, "Commander đã duyệt và giao task: ${target.title}")
+            return all.filter { it.missionId == missionId }.sortedBy { it.createdAt }
+        }
+        return current.filter { it.missionId == missionId }.sortedBy { it.createdAt }
+    }
+
+    @Synchronized
+    fun finishTask(
+        context: Context,
+        missionId: String,
+        taskId: String,
+        result: String = "",
+        error: String = ""
+    ): List<BoardTask> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
-            if (task.missionId == missionId && task.id == taskId) task.copy(approved = true) else task
+            if (task.missionId == missionId && task.id == taskId) {
+                task.copy(
+                    running = false,
+                    completed = error.isBlank(),
+                    result = result.take(5000),
+                    error = error.take(500)
+                )
+            } else task
         }
         saveTasks(prefs, all)
-        val approved = all.firstOrNull { it.missionId == missionId && it.id == taskId }
-        if (approved != null) publish(context, missionId, "Commander", approved.assignee, "Commander đã duyệt task: ${approved.title}")
         return all.filter { it.missionId == missionId }.sortedBy { it.createdAt }
     }
 
@@ -218,7 +250,10 @@ object AgentMessageBus {
                             assignee = item.optString("assignee"),
                             approved = item.optBoolean("approved"),
                             completed = item.optBoolean("completed"),
-                            createdAt = item.optLong("createdAt")
+                            createdAt = item.optLong("createdAt"),
+                            running = item.optBoolean("running"),
+                            result = item.optString("result"),
+                            error = item.optString("error")
                         )
                     )
                 }
@@ -251,6 +286,9 @@ object AgentMessageBus {
                     .put("approved", item.approved)
                     .put("completed", item.completed)
                     .put("createdAt", item.createdAt)
+                    .put("running", item.running)
+                    .put("result", item.result)
+                    .put("error", item.error)
             )
         }
     }
