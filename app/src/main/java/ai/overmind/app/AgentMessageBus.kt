@@ -134,7 +134,7 @@ object AgentMessageBus {
         }
         saveTasks(prefs, all)
         val approved = all.firstOrNull { it.missionId == missionId && it.id == taskId }
-        if (approved != null) publish(context, "User", "Commander", "Builder", "Commander đã duyệt task: ${approved.title}")
+        if (approved != null) publish(context, missionId, "Commander", approved.assignee, "Commander đã duyệt task: ${approved.title}")
         return all.filter { it.missionId == missionId }.sortedBy { it.createdAt }
     }
 
