@@ -148,6 +148,33 @@ object AgentMessageBus {
     }
 
     @Synchronized
+    fun startTask(context: Context, missionId: String, taskId: String): List<BoardTask> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
+            if (task.missionId == missionId && task.id == taskId &&
+                task.approved && !task.completed && !task.running) {
+                task.copy(running = true, error = "")
+            } else task
+        }
+        saveTasks(prefs, all)
+        return all.filter { it.missionId == missionId }.sortedBy { it.createdAt }
+    }
+
+    @Synchronized
+    fun recoverInterruptedTasks(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
+            if (task.running) {
+                task.copy(
+                    running = false,
+                    error = "Ứng dụng đã đóng trước khi agent hoàn tất. Hãy thử lại."
+                )
+            } else task
+        }
+        saveTasks(prefs, all)
+    }
+
+    @Synchronized
     fun finishTask(
         context: Context,
         missionId: String,
