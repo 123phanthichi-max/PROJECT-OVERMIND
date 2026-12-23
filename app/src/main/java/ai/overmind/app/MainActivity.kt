@@ -587,6 +587,15 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
 }
 
 @Composable
+private fun ThinkingSpinner(color: Color) {
+    CircularProgressIndicator(
+        modifier = Modifier.size(17.dp),
+        color = color,
+        strokeWidth = 2.dp
+    )
+}
+
+@Composable
 private fun BouncyButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -916,15 +925,19 @@ private fun SwarmScreen(
                 Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                when (stage.status) {
-                                    StageStatus.RUNNING -> Icons.Rounded.Sync
-                                    StageStatus.COMPLETED -> Icons.Rounded.CheckCircle
-                                    StageStatus.FAILED -> Icons.Rounded.ErrorOutline
-                                    StageStatus.WAITING -> Icons.Rounded.Schedule
-                                },
-                                null, tint = accent, modifier = Modifier.size(17.dp)
-                            )
+                            if (stage.status == StageStatus.RUNNING) {
+                                ThinkingSpinner(accent)
+                            } else {
+                                Icon(
+                                    when (stage.status) {
+                                        StageStatus.RUNNING -> Icons.Rounded.Sync
+                                        StageStatus.COMPLETED -> Icons.Rounded.CheckCircle
+                                        StageStatus.FAILED -> Icons.Rounded.ErrorOutline
+                                        StageStatus.WAITING -> Icons.Rounded.Schedule
+                                    },
+                                    null, tint = accent, modifier = Modifier.size(17.dp)
+                                )
+                            }
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(stage.agent, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
