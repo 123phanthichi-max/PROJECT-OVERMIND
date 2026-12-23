@@ -28,12 +28,13 @@ object AgentToolRegistry {
             "workspace.read" to """{"name":"workspace.read","description":"Read a workspace file","arguments":{"filename":"example.md"}}""",
             "workspace.search" to """{"name":"workspace.search","description":"Search text in workspace files","arguments":{"query":"keyword"}}""",
             "workspace.write" to """{"name":"workspace.write","description":"Create a new text or Markdown file. Existing files cannot be overwritten.","arguments":{"filename":"deliverable.md","content":"file contents"}}""",
+            "workspace.append" to """{"name":"workspace.append","description":"Append text to an existing workspace file without replacing its current content","arguments":{"filename":"deliverable.md","content":"additional notes"}}""",
             "web.search" to """{"name":"web.search","description":"Search public web pages and return titles, snippets and source URLs","arguments":{"query":"research topic"}}""",
             "web.open" to """{"name":"web.open","description":"Open one public HTTPS source page and extract readable text","arguments":{"url":"https://example.com/article"}}"""
         )
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
-                (name != "workspace.write" || role == "builder") &&
+                (name !in setOf("workspace.write", "workspace.append") || role == "builder") &&
                 (name !in setOf("web.search", "web.open") || role == "researcher")
         }
         return """
@@ -61,7 +62,7 @@ object AgentToolRegistry {
             val args = request.optJSONObject("arguments") ?: JSONObject()
             val roleAllowed = when (name) {
                 "workspace.list", "workspace.read", "workspace.search" -> true
-                "workspace.write" -> role == "builder"
+                "workspace.write", "workspace.append" -> role == "builder"
                 "web.search", "web.open" -> role == "researcher"
                 else -> false
             }
@@ -73,6 +74,7 @@ object AgentToolRegistry {
                 "workspace.read" -> readFile(context, args.optString("filename"))
                 "workspace.search" -> searchFiles(context, args.optString("query"))
                 "workspace.write" -> writeFile(context, args.optString("filename"), args.optString("content"))
+                "workspace.append" -> appendFile(context, args.optString("filename"), args.optString("content"))
                 "web.search" -> AgentToolResult("web.search", true, WebResearchTool.search(args.optString("query")))
                 "web.open" -> AgentToolResult("web.open", true, WebResearchTool.openPage(args.optString("url")))
                 else -> AgentToolResult(name, false, "Công cụ không tồn tại.")
@@ -133,6 +135,26 @@ object AgentToolRegistry {
         val summary = if (matches.isEmpty()) "Không tìm thấy nội dung khớp '$needle'."
         else matches.joinToString("\n")
         return AgentToolResult("workspace.search", true, summary)
+    }
+
+    private fun appendFile(context: Context, filename: String, content: String): AgentToolResult {
+        val file = resolve(context, filename)
+        require(file.isFile) { "Không tìm thấy tệp $filename để bổ sung." }
+        require(content.isNotBlank()) { "Nội dung bổ sung đang trống." }
+        require(file.length() <= MAX_FILE_BYTES) { "Tệp hiện tại vượt giới hạn 64 KB." }
+        val addition = content.toByteArray(Charsets.UTF_8)
+        require(addition.size <= MAX_FILE_BYTES) { "Phần bổ sung vượt giới hạn 64 KB." }
+        val separator = if (file.length() > 0) "\n\n" else ""
+        val separatorBytes = separator.toByteArray(Charsets.UTF_8).size
+        require(file.length() + separatorBytes + addition.size <= MAX_FILE_BYTES) {
+            "Sau khi bổ sung, tệp sẽ vượt giới hạn 64 KB."
+        }
+        file.appendText(separator + content, Charsets.UTF_8)
+        return AgentToolResult(
+            "workspace.append",
+            true,
+            "Đã bổ sung " + addition.size + " bytes vào " + file.name + "; tổng " + file.length() + " bytes."
+        )
     }
 
     private fun writeFile(context: Context, filename: String, content: String): AgentToolResult {
