@@ -181,7 +181,7 @@ object AgentOrchestrator {
                     """.trimIndent()
                 )
             }
-            val buildJob = kotlinx.coroutines.async {
+            val buildJob = async {
                 runRole(
                     id = "builder",
                     agent = "Builder",
@@ -336,7 +336,7 @@ object AgentOrchestrator {
             appendLine(revision)
             appendLine()
             appendLine("### Giới hạn hiện tại")
-            append("Đây là 6 lượt gọi API tuần tự. Web search và đọc trang nguồn chỉ khả dụng với Researcher khi được bật trong Permission Center; Workspace và quyền tạo tệp cũng tuân theo cài đặt quyền. Không có quyền terminal. Trang nguồn được giới hạn HTTPS công khai và dung lượng tải.")
+            append("Quy trình có 6 lượt gọi API: Commander lập kế hoạch; Researcher và Builder chạy song song; Critic phản biện; Builder sửa đổi; Commander tổng hợp. Web và Workspace vẫn chịu kiểm soát bởi Permission Center. Không có quyền terminal.")
         }
 
         return MissionOutcome(
