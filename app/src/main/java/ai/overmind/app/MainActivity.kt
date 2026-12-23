@@ -670,7 +670,7 @@ private fun SwarmScreen(
                     Text(if (running) "Đang điều phối..." else "Khởi chạy nhiệm vụ", fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    "Một nhiệm vụ chạy 4 lượt API tuần tự. Các vai trò dùng cùng model đã chọn, không phải 4 model riêng.",
+                    "Một nhiệm vụ chạy 4 lượt API tuần tự. Mỗi vai trò có thể dùng provider và model riêng.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
