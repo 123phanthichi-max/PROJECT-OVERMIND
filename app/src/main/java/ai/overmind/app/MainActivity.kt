@@ -9,6 +9,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1673,16 +1678,27 @@ private fun TypingIndicator() {
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = Cyan
+                )
+                Spacer(Modifier.width(4.dp))
+                val typingTransition = rememberInfiniteTransition(label = "typing-dots")
                 repeat(3) { index ->
-                    val alpha by animateFloatAsState(
-                        targetValue = if (index == 1) 1f else 0.45f,
-                        animationSpec = spring(),
-                        label = "typingDot"
+                    val alpha by typingTransition.animateFloat(
+                        initialValue = 0.25f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 460, delayMillis = index * 120),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "typing-dot-$index"
                     )
-                    Box(Modifier.size(6.dp).background(Cyan.copy(alpha = alpha), CircleShape))
+                    Box(Modifier.size(5.dp).background(Cyan.copy(alpha = alpha), CircleShape))
                 }
-                Spacer(Modifier.width(3.dp))
-                Text("Overmind đang phản hồi", color = Muted, fontSize = 10.sp)
+                Spacer(Modifier.width(4.dp))
+                Text("Overmind đang suy nghĩ", color = Muted, fontSize = 10.sp)
             }
         }
     }
@@ -1695,9 +1711,15 @@ private fun ChatComposer(
     onSend: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val sendInteractionSource = remember { MutableInteractionSource() }
+    val sendPressed by sendInteractionSource.collectIsPressedAsState()
     val sendScale by animateFloatAsState(
-        targetValue = if (value.isNotBlank()) 1f else 0.92f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+        targetValue = when {
+            sendPressed -> 0.82f
+            value.isNotBlank() -> 1f
+            else -> 0.92f
+        },
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 560f),
         label = "sendButtonScale"
     )
 
@@ -1758,6 +1780,7 @@ private fun ChatComposer(
                         onClick = onSend,
                         enabled = value.isNotBlank(),
                         modifier = Modifier.size(39.dp).graphicsLayerCompatScale(sendScale),
+                        interactionSource = sendInteractionSource,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = Violet,
                             contentColor = Color.White,
