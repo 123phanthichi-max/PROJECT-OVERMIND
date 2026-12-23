@@ -28,8 +28,8 @@ object AgentToolRegistry {
             "workspace.read" to """{"name":"workspace.read","description":"Read a workspace file","arguments":{"filename":"example.md"}}""",
             "workspace.search" to """{"name":"workspace.search","description":"Search text in workspace files","arguments":{"query":"keyword"}}""",
             "workspace.write" to """{"name":"workspace.write","description":"Create a new text or Markdown file. Existing files cannot be overwritten.","arguments":{"filename":"deliverable.md","content":"file contents"}}""",
-            "web.search" to """{"name":"web.search","description":"Search public web pages and return titles, snippets and source URLs","arguments":{"query":"research topic"}}"""
-            ,"web.open" to """{"name":"web.open","description":"Open one public HTTPS source page and extract readable text","arguments":{"url":"https://example.com/article"}}"""
+            "web.search" to """{"name":"web.search","description":"Search public web pages and return titles, snippets and source URLs","arguments":{"query":"research topic"}}""",
+            "web.open" to """{"name":"web.open","description":"Open one public HTTPS source page and extract readable text","arguments":{"url":"https://example.com/article"}}"""
         )
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
