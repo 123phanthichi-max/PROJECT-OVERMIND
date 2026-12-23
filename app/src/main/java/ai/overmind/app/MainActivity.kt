@@ -1114,7 +1114,7 @@ private fun SwarmScreen(
                             modifier = Modifier.weight(1f).height(43.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Rounded.AddTask, null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Đề xuất task", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
