@@ -30,6 +30,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     var assigneeMenuExpanded by mutableStateOf(false)
 
     init {
+        AgentMessageBus.recoverInterruptedTasks(appContext)
         missionHistory.addAll(MissionStore.loadAll(appContext))
     }
 
@@ -119,10 +120,78 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun approveTask(missionId: String, taskId: String) {
+        val wasApproved = boardTasks.firstOrNull { it.id == taskId }?.approved == true
         boardTasks.clear()
         boardTasks.addAll(AgentMessageBus.approveTask(appContext, missionId, taskId))
         busMessages.clear()
         busMessages.addAll(AgentMessageBus.messages(appContext, missionId).takeLast(80))
+        val task = boardTasks.firstOrNull { it.id == taskId }
+        if (!wasApproved && task?.running == true) executeTask(task)
+    }
+
+    fun retryTask(missionId: String, taskId: String) {
+        boardTasks.clear()
+        boardTasks.addAll(AgentMessageBus.startTask(appContext, missionId, taskId))
+        val task = boardTasks.firstOrNull { it.id == taskId } ?: return
+        if (task.running) executeTask(task)
+    }
+
+    private fun executeTask(task: BoardTask) {
+        val mission = outcome?.takeIf { it.missionId == task.missionId }?.mission ?: run {
+            val error = "Không tìm thấy nhiệm vụ gốc để cung cấp ngữ cảnh cho agent."
+            boardTasks.clear()
+            boardTasks.addAll(AgentMessageBus.finishTask(appContext, task.missionId, task.id, error = error))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val result = AgentOrchestrator.runApprovedTask(
+                    context = appContext,
+                    missionId = task.missionId,
+                    mission = mission,
+                    taskId = task.id,
+                    taskTitle = task.title,
+                    assignee = task.assignee,
+                    onMessage = { message ->
+                        busMessages.add(message)
+                        while (busMessages.size > 80) busMessages.removeAt(0)
+                    },
+                    onStageChanged = { stage ->
+                        val index = stages.indexOfFirst { it.id == stage.id }
+                        if (index >= 0) stages[index] = stage else stages.add(stage)
+                    }
+                )
+                boardTasks.clear()
+                boardTasks.addAll(AgentMessageBus.finishTask(appContext, task.missionId, task.id, result = result))
+                completedTaskIds = completedTaskIds + task.id
+                MissionStore.updateTaskCompletion(appContext, task.missionId, completedTaskIds)
+                val historyIndex = missionHistory.indexOfFirst { it.outcome.missionId == task.missionId }
+                if (historyIndex >= 0) {
+                    missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = completedTaskIds)
+                }
+            } catch (cancelled: CancellationException) {
+                boardTasks.clear()
+                boardTasks.addAll(
+                    AgentMessageBus.finishTask(
+                        appContext, task.missionId, task.id,
+                        error = "Lượt thực thi đã bị hủy."
+                    )
+                )
+                throw cancelled
+            } catch (error: Exception) {
+                val message = error.message ?: "Agent không thể hoàn thành task."
+                boardTasks.clear()
+                boardTasks.addAll(
+                    AgentMessageBus.finishTask(appContext, task.missionId, task.id, error = message)
+                )
+                busMessages.add(
+                    AgentMessageBus.publish(
+                        appContext, task.missionId, "Swarm", "Commander",
+                        "Task thất bại: ${task.title}. $message"
+                    )
+                )
+            }
+        }
     }
 
     fun proposeTask(missionId: String) {
