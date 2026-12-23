@@ -87,29 +87,31 @@ object AgentOrchestrator {
 
                 var currentOutput = firstOutput
                 val toolAudit = mutableListOf<AgentToolResult>()
+                val toolHistory = mutableListOf(
+                    "user" to userPrompt.take(10000),
+                    "assistant" to firstOutput
+                )
                 for (toolStep in 0 until 2) {
                     val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
                     toolAudit += toolResult
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
-                    val canUseOneMoreTool = toolStep == 0
-                    val nextPrompt = if (canUseOneMoreTool) {
+                    toolHistory += "user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\\n${toolResult.auditLine()}\\n${toolResult.summary}\\n\\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu tối đa một công cụ nữa."
+                    val nextPrompt = if (toolStep == 0) {
                         toolAwarePrompt + "\\nCó thể yêu cầu thêm tối đa một công cụ nếu cần; nếu không, hãy hoàn tất câu trả lời."
                     } else {
                         toolAwarePrompt + "\\nĐã hết lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
                     }
                     currentOutput = ApiCompatibleClient.chat(
                         context = context,
-                        history = listOf(
-                            "user" to userPrompt.take(10000),
-                            "assistant" to firstOutput,
-                            "user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\\n${toolAudit.joinToString("\\n\\n") { it.auditLine() + "\\n" + it.summary }}\\n\\nTiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu tối đa một công cụ nữa."
-                        ) + if (toolStep > 0) listOf("assistant" to currentOutput) else emptyList(),
+                        history = toolHistory.toList(),
                         systemPrompt = nextPrompt,
                         route = route
                     ).take(10000)
+                    toolHistory += "assistant" to currentOutput
                 }
+
                 val finalAgentOutput = if (toolAudit.isNotEmpty()) {
                     "${currentOutput}\\n\\n---\\nNHẬT KÝ CÔNG CỤ\\n" +
                         toolAudit.joinToString("\\n\\n") { it.auditLine() + "\\n" + it.summary }
