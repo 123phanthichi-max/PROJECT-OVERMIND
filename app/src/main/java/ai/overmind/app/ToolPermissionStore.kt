@@ -10,7 +10,7 @@ object ToolPermissionStore {
         val defaultValue = when (tool) {
             "workspace.list", "workspace.read", "workspace.search" -> true
             "workspace.write" -> role == "builder"
-            "web.search" -> false
+            "web.search", "web.open" -> false
             else -> false
         }
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -19,7 +19,7 @@ object ToolPermissionStore {
 
     fun setAllowed(context: Context, role: String, tool: String, allowed: Boolean) {
         require(role in setOf("commander", "researcher", "builder", "critic"))
-        require(tool in setOf("workspace.list", "workspace.read", "workspace.search", "workspace.write", "web.search"))
+        require(tool in setOf("workspace.list", "workspace.read", "workspace.search", "workspace.write", "web.search", "web.open"))
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putBoolean("${role}_${tool.replace('.', '_')}", allowed)
