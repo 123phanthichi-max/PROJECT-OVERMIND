@@ -95,14 +95,14 @@ object WebResearchTool {
 
         val readable = body
             .replace(Regex("""(?is)<!--.*?-->"""), " ")
-            .replace(Regex("""(?is)<(script|style|noscript|svg|canvas|iframe|nav|footer|header|form|aside)[^>]*>.*?</\\1>"""), " ")
-            .replace(Regex("""(?is)<(br|p|div|li|h[1-6]|article|section|tr)[^>]*>"""), "\\n")
+            .replace(Regex("""(?is)<(script|style|noscript|svg|canvas|iframe|nav|footer|header|form|aside)[^>]*>.*?</\1>"""), " ")
+            .replace(Regex("""(?is)<(br|p|div|li|h[1-6]|article|section|tr)[^>]*>"""), "\n")
             .let(::cleanHtml)
             .lines()
             .map { it.trim() }
             .filter { it.length > 25 }
             .distinct()
-            .joinToString("\\n")
+            .joinToString("\n")
             .take(6500)
 
         require(readable.length >= 80) {
