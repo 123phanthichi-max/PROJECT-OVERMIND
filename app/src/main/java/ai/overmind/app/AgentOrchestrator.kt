@@ -32,8 +32,8 @@ data class MissionOutcome(
 /**
  * Coordinates role-based agent turns through the user's configured API provider.
  *
- * V1 intentionally uses one configured model endpoint with different system prompts.
- * These are coordinated role turns, not separate independently hosted models.
+ * Each role can use its own provider, model ID, and locally stored provider key.
+ * Calls are sequential so each role can consume the previous role's output.
  */
 object AgentOrchestrator {
     suspend fun runMission(
@@ -45,6 +45,10 @@ object AgentOrchestrator {
 
         val missionId = UUID.randomUUID().toString()
         val cleanMission = mission.trim().take(12000)
+        val configurationIssues = AgentRouteStore.validate(context)
+        require(configurationIssues.isEmpty()) {
+            "Cấu hình Agent chưa hoàn tất:\\n" + configurationIssues.joinToString("\\n")
+        }
 
         suspend fun runRole(
             id: String,
@@ -54,15 +58,20 @@ object AgentOrchestrator {
             systemPrompt: String,
             userPrompt: String
         ): String {
+            val route = AgentRouteStore.get(context, routeRole)
+            val providerLabel = ApiProviders.byId(route.providerId).label
             onStageChanged(
-                AgentStage(id, agent, title, StageStatus.RUNNING, "Đang gửi yêu cầu đến model đã cấu hình...")
+                AgentStage(
+                    id, agent, title, StageStatus.RUNNING,
+                    "Đang gọi $providerLabel · ${route.model}..."
+                )
             )
             return try {
                 ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to userPrompt.take(14000)),
                     systemPrompt = systemPrompt,
-                    route = AgentRouteStore.get(context, routeRole)
+                    route = route
                 ).take(12000).also { output ->
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.COMPLETED, "Hoàn tất lượt xử lý.", output)
@@ -186,7 +195,7 @@ object AgentOrchestrator {
             appendLine(review)
             appendLine()
             appendLine("### Ghi chú")
-            append("Đây là kết quả của 4 lượt gọi API theo các vai trò khác nhau, sử dụng model và nhà cung cấp đang cấu hình. Các agent chưa có quyền tự chạy terminal, duyệt web hoặc sửa tệp trong phiên bản này.")
+            append("Đây là kết quả của 4 lượt gọi API tuần tự. Mỗi vai trò có thể dùng model và nhà cung cấp riêng. Các agent chưa có quyền tự chạy terminal, duyệt web hoặc sửa tệp trong phiên bản này.")
         }
 
         return MissionOutcome(
