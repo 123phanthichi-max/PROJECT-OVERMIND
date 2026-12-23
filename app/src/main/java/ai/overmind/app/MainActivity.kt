@@ -598,6 +598,15 @@ private fun SwarmScreen(
             Text("Commander phân công từng lượt cho Researcher, Builder và Critic.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
         }
 
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("MODEL ROUTING", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("Chọn nhà cung cấp và model riêng cho từng vai trò. Mỗi provider cần API key riêng trong API Settings.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            AgentRouteEditor(context, "commander", "Commander", Violet)
+            AgentRouteEditor(context, "researcher", "Researcher", Cyan)
+            AgentRouteEditor(context, "builder", "Builder", Green)
+            AgentRouteEditor(context, "critic", "Critic", Color(0xFFFFB86B))
+        }
+
         Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -751,6 +760,101 @@ private fun SwarmScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun AgentRouteEditor(
+    context: android.content.Context,
+    role: String,
+    title: String,
+    accent: Color
+) {
+    var route by remember(role) { mutableStateOf(AgentRouteStore.get(context, role)) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
+    val provider = ApiProviders.byId(route.providerId)
+    val hasKey = ApiKeyVault.hasKey(context, route.providerId)
+
+    Surface(color = Panel, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(accent))
+                Spacer(Modifier.width(8.dp))
+                Text(title, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(if (hasKey) "KEY READY" else "KEY NEEDED", color = if (hasKey) Green else Color(0xFFFFB86B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Box {
+                OutlinedButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)
+                ) {
+                    Text(provider.label, color = White, fontSize = 11.sp)
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Rounded.ExpandMore, null, tint = Muted)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    ApiProviders.all.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            onClick = {
+                                route = route.copy(
+                                    providerId = option.id,
+                                    model = option.defaultModel.ifBlank { ApiConfigStore.model(context) }
+                                )
+                                menuExpanded = false
+                                saved = false
+                            }
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = route.model,
+                onValueChange = {
+                    route = route.copy(model = it)
+                    saved = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Model ID", fontSize = 10.sp) },
+                placeholder = { Text("Nhập model ID", fontSize = 10.sp) },
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    unfocusedBorderColor = Color(0xFF35425A),
+                    focusedTextColor = White,
+                    unfocusedTextColor = White,
+                    focusedLabelColor = accent,
+                    unfocusedLabelColor = Muted,
+                    cursorColor = Cyan
+                )
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (route.providerId == "custom") "Custom dùng endpoint trong API Settings."
+                    else "Key được lưu riêng theo provider trên thiết bị.",
+                    color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = {
+                        if (route.model.isNotBlank()) {
+                            AgentRouteStore.save(context, role, route.providerId, route.model)
+                            saved = true
+                        }
+                    },
+                    enabled = route.model.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Icon(if (saved) Icons.Rounded.Check else Icons.Rounded.Save, null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (saved) "Saved" else "Save", fontSize = 10.sp)
+                }
+            }
+        }
     }
 }
 
