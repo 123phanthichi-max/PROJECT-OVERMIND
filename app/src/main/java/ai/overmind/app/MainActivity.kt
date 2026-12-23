@@ -587,6 +587,12 @@ private fun SwarmScreen(
     var outcome by remember { mutableStateOf<MissionOutcome?>(null) }
     val stages = remember { mutableStateListOf<AgentStage>() }
     var completedTaskIds by remember { mutableStateOf(setOf<String>()) }
+    val missionHistory = remember { mutableStateListOf<StoredMission>() }
+
+    LaunchedEffect(Unit) {
+        missionHistory.clear()
+        missionHistory.addAll(MissionStore.loadAll(context))
+    }
 
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -597,6 +603,57 @@ private fun SwarmScreen(
             Text("AGENT MEETING", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
             Text("Mission control", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
             Text("Các agent lập kế hoạch, phản biện, sửa đổi và thống nhất quyết định cuối.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+
+
+        if (missionHistory.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("MISSION ARCHIVE", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${missionHistory.size} / 30", color = Muted, fontSize = 9.sp)
+                }
+                missionHistory.take(8).forEach { stored ->
+                    Surface(
+                        color = Panel,
+                        shape = RoundedCornerShape(13.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            outcome = stored.outcome
+                            completedTaskIds = stored.completedTaskIds
+                            onPromptChange(stored.outcome.mission)
+                            errorMessage = ""
+                            stages.clear()
+                        }
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.History, null, tint = Cyan, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(stored.outcome.mission, color = White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${android.text.format.DateFormat.format('dd/MM/yyyy · HH:mm', stored.createdAt)}  ·  ${stored.completedTaskIds.size}/${stored.outcome.tasks.size} tasks",
+                                    color = Muted,
+                                    fontSize = 9.sp
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    MissionStore.delete(context, stored.outcome.missionId)
+                                    missionHistory.removeAll { it.outcome.missionId == stored.outcome.missionId }
+                                    if (outcome?.missionId == stored.outcome.missionId) {
+                                        outcome = null
+                                        completedTaskIds = emptySet()
+                                    }
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete mission", tint = Muted, modifier = Modifier.size(17.dp))
+                            }
+                        }
+                    }
+                }
+                Text("Chạm vào nhiệm vụ để khôi phục báo cáo và tiến độ. Tối đa 30 nhiệm vụ được lưu trên thiết bị.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+            }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -642,10 +699,16 @@ private fun SwarmScreen(
                             stages.clear()
                             scope.launch {
                                 try {
-                                    outcome = AgentOrchestrator.runMission(context, mission) { update ->
+                                    val completedOutcome = AgentOrchestrator.runMission(context, mission) { update ->
                                         val index = stages.indexOfFirst { it.id == update.id }
                                         if (index >= 0) stages[index] = update else stages.add(update)
                                     }
+                                    outcome = completedOutcome
+                                    completedTaskIds = emptySet()
+                                    MissionStore.save(context, completedOutcome, completedTaskIds)
+                                    missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
+                                    missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
+                                    while (missionHistory.size > 30) missionHistory.removeAt(missionHistory.lastIndex)
                                 } catch (error: Exception) {
                                     errorMessage = error.message ?: "Nhiệm vụ thất bại."
                                 } finally {
@@ -761,6 +824,11 @@ private fun SwarmScreen(
                                 checked = task.id in completedTaskIds,
                                 onCheckedChange = { checked ->
                                     completedTaskIds = if (checked) completedTaskIds + task.id else completedTaskIds - task.id
+                                    MissionStore.updateTaskCompletion(context, result.missionId, completedTaskIds)
+                                    val historyIndex = missionHistory.indexOfFirst { it.outcome.missionId == result.missionId }
+                                    if (historyIndex >= 0) {
+                                        missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = completedTaskIds)
+                                    }
                                 },
                                 colors = CheckboxDefaults.colors(checkedColor = Green, uncheckedColor = Muted, checkmarkColor = Ink)
                             )
@@ -770,7 +838,7 @@ private fun SwarmScreen(
                             }
                         }
                     }
-                    Text("Đánh dấu thủ công khi hoàn tất. Trạng thái hiện lưu trong phiên màn hình hiện tại.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                    Text("Tiến độ được lưu tự động trên thiết bị và sẽ được khôi phục khi mở lại ứng dụng.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 }
             }
         }
