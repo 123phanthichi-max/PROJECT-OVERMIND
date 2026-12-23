@@ -113,8 +113,8 @@ object AgentOrchestrator {
                 }
 
                 val finalAgentOutput = if (toolAudit.isNotEmpty()) {
-                    "${currentOutput}\\n\\n---\\nNHẬT KÝ CÔNG CỤ\\n" +
-                        toolAudit.joinToString("\\n\\n") { it.auditLine() + "\\n" + it.summary }
+                    "${currentOutput}\n\n---\nNHẬT KÝ CÔNG CỤ\n" +
+                        toolAudit.joinToString("\n\n") { it.auditLine() + "\n" + it.summary }
                 } else {
                     firstOutput
                 }
