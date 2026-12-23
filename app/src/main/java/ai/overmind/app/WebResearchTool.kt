@@ -29,7 +29,18 @@ object WebResearchTool {
         try {
             val code = connection.responseCode
             require(code in 200..299) { "Công cụ tìm kiếm trả về HTTP $code." }
-            val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(1_200_000) }
+            val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                buildString {
+                    val buffer = CharArray(8192)
+                    var total = 0
+                    while (total < 1_200_000) {
+                        val count = reader.read(buffer, 0, minOf(buffer.size, 1_200_000 - total))
+                        if (count < 0) break
+                        append(buffer, 0, count)
+                        total += count
+                    }
+                }
+            }
             val anchorPattern = Regex("""(?is)<a\b(?=[^>]*class=["'][^"']*result__a)(?=[^>]*href=["']([^"']+)["'])[^>]*>(.*?)</a>""")
             val matches = anchorPattern.findAll(html).take(6).toList()
             val results = matches.mapIndexedNotNull { index, match ->
@@ -94,7 +105,7 @@ object WebResearchTool {
             .replace(Regex("""&#(\d+);""")) { match ->
                 match.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: " "
             }
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
     }
 }
