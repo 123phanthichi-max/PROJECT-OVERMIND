@@ -130,6 +130,8 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retryTask(missionId: String, taskId: String) {
+        val current = boardTasks.firstOrNull { it.id == taskId } ?: return
+        if (current.running || current.completed || !current.approved) return
         boardTasks.clear()
         boardTasks.addAll(AgentMessageBus.startTask(appContext, missionId, taskId))
         val task = boardTasks.firstOrNull { it.id == taskId } ?: return
