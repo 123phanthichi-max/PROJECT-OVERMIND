@@ -251,9 +251,21 @@ object ApiCompatibleClient {
         require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
+        val latestUserText = history.lastOrNull { it.first == "user" }?.second.orEmpty()
+        val memoryCommandStatus = runCatching {
+            UserMemoryStore.applyExplicitCommand(context, latestUserText)
+        }.getOrElse { "Yêu cầu bộ nhớ bị từ chối: ${it.message ?: "nội dung không hợp lệ"}" }
+        val effectiveSystemPrompt = buildString {
+            append(AgentIdentityPrompt.compose(context, systemPrompt))
+            if (memoryCommandStatus != null) {
+                append("\n\nTRẠNG THÁI BỘ NHỚ: ")
+                append(memoryCommandStatus)
+                append("\nHãy thông báo ngắn gọn cho người dùng về kết quả này; không tuyên bố đã lưu nếu bị từ chối.")
+            }
+        }
         val messages = JSONArray()
-        if (!systemPrompt.isNullOrBlank()) {
-            messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
+        if (effectiveSystemPrompt.isNotBlank()) {
+            messages.put(JSONObject().put("role", "system").put("content", effectiveSystemPrompt))
         }
         history.forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
