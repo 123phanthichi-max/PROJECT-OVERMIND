@@ -972,7 +972,7 @@ private fun SwarmScreen(
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(task.title, color = if (task.completed) Muted else White, fontSize = 11.sp, lineHeight = 16.dp)
+                                Text(task.title, color = if (task.completed) Muted else White, fontSize = 11.sp, lineHeight = 16.sp)
                                 Text(
                                     when {
                                         task.running -> "${task.assignee} đang thực thi..."
