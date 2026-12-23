@@ -324,7 +324,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
     val initialProvider = ApiConfigStore.providerId(context)
     var providerId by remember { mutableStateOf(initialProvider) }
     var model by remember { mutableStateOf(ApiConfigStore.model(context)) }
-    var baseUrl by remember { mutableStateOf(ApiConfigStore.baseUrl(context)) }
+    var baseUrl by remember { mutableStateOf(if (initialProvider == "custom") ApiConfigStore.customBaseUrl(context) else ApiConfigStore.baseUrl(context)) }
     var apiKey by remember { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var hasSavedKey by remember { mutableStateOf(ApiKeyVault.hasKey(context, initialProvider)) }
@@ -374,7 +374,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                                 onClick = {
                                     providerId = option.id
                                     model = option.defaultModel
-                                    baseUrl = option.defaultBaseUrl
+                                    baseUrl = if (option.id == "custom") ApiConfigStore.customBaseUrl(context) else option.defaultBaseUrl
                                     apiKey = ""
                                     hasSavedKey = ApiKeyVault.hasKey(context, option.id)
                                     status = ""
