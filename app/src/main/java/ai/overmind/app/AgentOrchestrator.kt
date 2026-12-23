@@ -2,6 +2,7 @@ package ai.overmind.app
 
 import android.content.Context
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
@@ -400,6 +401,123 @@ object AgentOrchestrator {
         )
     }
 
+    /**
+     * Executes one Commander-approved board task using its assignee's configured
+     * model route. Approval is the explicit dispatch gate; completion is recorded
+     * only after the agent returns a result successfully.
+     */
+    suspend fun runApprovedTask(
+        context: Context,
+        missionId: String,
+        mission: String,
+        taskId: String,
+        taskTitle: String,
+        assignee: String,
+        onMessage: (AgentBusMessage) -> Unit = {},
+        onStageChanged: (AgentStage) -> Unit = {}
+    ): String {
+        val routeRole = when (assignee) {
+            "Commander" -> "commander"
+            "Researcher" -> "researcher"
+            "Builder" -> "builder"
+            "Critic" -> "critic"
+            else -> error("Vai trò agent không hợp lệ.")
+        }
+        val route = AgentRouteStore.get(context, routeRole)
+        val inbox = AgentMessageBus.messages(context, missionId)
+            .filter { it.recipient == assignee }
+            .takeLast(5)
+        val input = buildString {
+            appendLine("NHIỆM VỤ GỐC:")
+            appendLine(mission.take(6000))
+            appendLine()
+            appendLine("TASK ĐÃ ĐƯỢC COMMANDER DUYỆT:")
+            appendLine(taskTitle.take(180))
+            if (inbox.isNotEmpty()) {
+                appendLine()
+                appendLine("MESSAGE BUS INBOX:")
+                inbox.forEach { message ->
+                    appendLine("[${message.sender} → ${message.recipient}]")
+                    appendLine(message.content)
+                }
+            }
+        }.take(12000)
+
+        fun publish(sender: String, recipient: String, content: String) {
+            onMessage(AgentMessageBus.publish(context, missionId, sender, recipient, content))
+        }
+
+        val stageId = "task_${taskId}"
+        publish(assignee, "Swarm", "Agent được đánh thức để thực hiện task: $taskTitle")
+        onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Agent đang thực thi task đã duyệt."))
+
+        return try {
+            val systemPrompt = """
+                Bạn là $assignee trong PROJECT-OVERMIND.
+                Bạn vừa được Commander giao một task đã duyệt. Hãy tập trung hoàn thành
+                đúng task này, sử dụng ngữ cảnh nhiệm vụ và MESSAGE BUS INBOX.
+                Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
+                chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
+                Trả lời bằng tiếng Việt, nêu kết quả, giới hạn và bước tiếp theo.
+            """.trimIndent() + "
+
+" + AgentToolRegistry.instructionsFor(context, routeRole)
+
+            val firstOutput = ApiCompatibleClient.chat(
+                context = context,
+                history = listOf("user" to input),
+                systemPrompt = systemPrompt,
+                route = route
+            ).take(12000)
+            var currentOutput = firstOutput
+            val toolAudit = mutableListOf<AgentToolResult>()
+            val history = mutableListOf("user" to input, "assistant" to firstOutput)
+
+            for (step in 0 until 2) {
+                val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
+                toolAudit += toolResult
+                onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
+                history.add("user" to "KẾT QUẢ CÔNG CỤ:
+${toolResult.auditLine()}
+${toolResult.summary}
+Hãy tiếp tục task.")
+                currentOutput = ApiCompatibleClient.chat(
+                    context = context,
+                    history = history.toList(),
+                    systemPrompt = systemPrompt + if (step == 0) {
+                        "
+Có thể yêu cầu thêm tối đa một công cụ nếu thật sự cần."
+                    } else {
+                        "
+Đã hết lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
+                    },
+                    route = route
+                ).take(10000)
+                history.add("assistant" to currentOutput)
+            }
+
+            val result = if (toolAudit.isEmpty()) firstOutput else buildString {
+                append(currentOutput)
+                append("
+
+NHẬT KÝ CÔNG CỤ
+")
+                toolAudit.forEach { append(it.auditLine()).append('
+').append(it.summary).append('
+') }
+            }.take(12000)
+            publish(assignee, "Commander", "Task đã hoàn thành: $taskTitle
+$result".take(1800))
+            onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.COMPLETED, "Agent đã trả kết quả.", result))
+            result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.FAILED, error.message ?: "Task thất bại."))
+            throw IllegalStateException("$assignee không hoàn thành được task: ${error.message ?: "Lỗi API"}", error)
+        }
+    }
+
     private fun extractTaskProposals(review: String): List<MissionTask> {
         val section = review.substringAfter("TASK_PROPOSALS", "")
         if (section.isBlank()) return emptyList()
@@ -461,7 +579,7 @@ object AgentOrchestrator {
                 listOf("kế hoạch", "điều phối", "ưu tiên", "mục tiêu").any { it in normalized } -> "Commander"
                 else -> "Builder"
             }
-            MissionTask(id = "task_${index + 1}", title = title.take(180), assignee = assignee)
+            MissionTask(id = "task_${index + 1}", title = title.take(180), assignee = assignee, approved = false)
         }
     }
 }
