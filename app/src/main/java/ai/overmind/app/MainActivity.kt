@@ -991,7 +991,7 @@ private fun SwarmScreen(
                                         modifier = Modifier.height(36.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("Duyệt", fontSize = 10.sp)
+                                        Text("Duyệt & gửi", fontSize = 10.sp)
                                     }
                                 }
                             }
@@ -1042,7 +1042,7 @@ private fun SwarmScreen(
                             Text("Đề xuất task", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text("Task mới ở trạng thái chờ duyệt. Commander phải phê duyệt trước khi task được tính vào tiến độ.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                    Text("Duyệt sẽ gửi thông điệp giao việc cho agent. Agent chưa tự thức dậy để thực thi; checkbox hiện chỉ là đánh dấu hoàn thành thủ công.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 }
             }
         }
