@@ -47,6 +47,13 @@ object ApiConfigStore {
         return prefs.getString("model", ApiProviders.byId(id).defaultModel) ?: ApiProviders.byId(id).defaultModel
     }
 
+    fun modelFor(context: Context, providerId: String): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val defaultModel = ApiProviders.byId(providerId).defaultModel
+        val stored = prefs.getString("model_$providerId", null)
+        return stored ?: if (providerId == this.providerId(context)) model(context) else defaultModel
+    }
+
     fun baseUrl(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val id = prefs.getString("provider", "openai") ?: "openai"
@@ -63,6 +70,7 @@ object ApiConfigStore {
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("provider", providerId)
             .putString("model", model.trim())
+            .putString("model_$providerId", model.trim())
             .putString("base_url", baseUrl.trim().trimEnd('/'))
         if (providerId == "custom") {
             editor.putString("custom_base_url", baseUrl.trim().trimEnd('/'))
@@ -90,7 +98,7 @@ object AgentRouteStore {
         val fallback = if (provider == ApiConfigStore.providerId(context)) {
             ApiConfigStore.model(context)
         } else {
-            ApiProviders.byId(provider).defaultModel.ifBlank { ApiConfigStore.model(context) }
+            ApiConfigStore.modelFor(context, provider).ifBlank { ApiConfigStore.model(context) }
         }
         val model = prefs.getString("${role}_model", null) ?: fallback
         return AgentModelRoute(provider, model)
