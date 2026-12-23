@@ -1,0 +1,199 @@
+package ai.overmind.app
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class ApiProvider(
+    val id: String,
+    val label: String,
+    val defaultBaseUrl: String,
+    val defaultModel: String
+)
+
+object ApiProviders {
+    val all = listOf(
+        ApiProvider("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
+        ApiProvider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+        ApiProvider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
+        ApiProvider("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+        ApiProvider("custom", "Custom endpoint", "", "")
+    )
+
+    fun byId(id: String): ApiProvider = all.firstOrNull { it.id == id } ?: all.first()
+}
+
+object ApiConfigStore {
+    private const val PREFS = "overmind_api_config"
+
+    fun providerId(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("provider", "openai") ?: "openai"
+
+    fun model(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = prefs.getString("provider", "openai") ?: "openai"
+        return prefs.getString("model", ApiProviders.byId(id).defaultModel) ?: ApiProviders.byId(id).defaultModel
+    }
+
+    fun baseUrl(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = prefs.getString("provider", "openai") ?: "openai"
+        return prefs.getString("base_url", ApiProviders.byId(id).defaultBaseUrl) ?: ApiProviders.byId(id).defaultBaseUrl
+    }
+
+    fun save(context: Context, providerId: String, model: String, baseUrl: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("provider", providerId)
+            .putString("model", model.trim())
+            .putString("base_url", baseUrl.trim().trimEnd('/'))
+            .apply()
+    }
+}
+
+object ApiKeyVault {
+    private const val PREFS = "overmind_secure_keys"
+    private const val KEY_ALIAS = "overmind_api_key_aes_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+    fun hasKey(context: Context, providerId: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("key_$providerId")
+
+    fun save(context: Context, providerId: String, apiKey: String) {
+        require(apiKey.isNotBlank()) { "API key is empty." }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        val encrypted = cipher.doFinal(apiKey.toByteArray(Charsets.UTF_8))
+        val packed = cipher.iv + encrypted
+        val encoded = Base64.encodeToString(packed, Base64.NO_WRAP)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("key_$providerId", encoded)
+            .apply()
+    }
+
+    fun load(context: Context, providerId: String): String? {
+        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("key_$providerId", null) ?: return null
+        val packed = Base64.decode(encoded, Base64.NO_WRAP)
+        require(packed.size > 12) { "Stored key data is invalid." }
+        val iv = packed.copyOfRange(0, 12)
+        val encrypted = packed.copyOfRange(12, packed.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(encrypted), Charsets.UTF_8)
+    }
+
+    fun delete(context: Context, providerId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove("key_$providerId")
+            .apply()
+    }
+
+    private fun getOrCreateSecretKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+}
+
+object ApiCompatibleClient {
+    suspend fun testConnection(context: Context): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val providerId = ApiConfigStore.providerId(context)
+            val key = ApiKeyVault.load(context, providerId)
+                ?: error("Chưa lưu API key cho nhà cung cấp này.")
+            val baseUrl = ApiConfigStore.baseUrl(context).trimEnd('/')
+            require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
+            val connection = (URL("$baseUrl/models").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 12000
+                setRequestProperty("Authorization", "Bearer $key")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val code = connection.responseCode
+                if (code in 200..299) "Kết nối API thành công."
+                else {
+                    val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val detail = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
+                    error(detail?.takeIf { it.isNotBlank() && it != "null" } ?: "Nhà cung cấp trả về HTTP $code.")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
+    suspend fun chat(context: Context, history: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
+        val providerId = ApiConfigStore.providerId(context)
+        val key = ApiKeyVault.load(context, providerId)
+            ?: error("Chưa có API key. Hãy mở Cài đặt API để thêm khóa của nhà cung cấp.")
+        val baseUrl = ApiConfigStore.baseUrl(context).trimEnd('/')
+        val model = ApiConfigStore.model(context)
+        require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
+        require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
+
+        val messages = JSONArray()
+        history.forEach { (role, content) ->
+            messages.put(JSONObject().put("role", role).put("content", content))
+        }
+        val payload = JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("stream", false)
+
+        val connection = (URL("$baseUrl/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 90000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $key")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
+                error(detail?.takeIf { it.isNotBlank() && it != "null" } ?: "API trả về HTTP $code.")
+            }
+            val root = JSONObject(body)
+            root.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                ?.takeIf { it.isNotBlank() }
+                ?: error("Phản hồi API không có nội dung.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
