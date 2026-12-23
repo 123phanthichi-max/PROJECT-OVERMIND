@@ -224,7 +224,7 @@ private fun HomeScreen(
         item {
             SectionHeader("AGENT SWARM", "View team", Icons.Rounded.Groups)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AgentCard("CORE", "Commander", "Orchestrating", Violet, Icons.Rounded.Psychology, Modifier.weight(1f))
+                AgentCard("CORE", "Commander", "Standby", Violet, Icons.Rounded.Psychology, Modifier.weight(1f))
                 AgentCard("AGENT 01", "Researcher", "Standby", Cyan, Icons.Rounded.Search, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
@@ -237,7 +237,7 @@ private fun HomeScreen(
             SectionHeader("LIVE OVERVIEW", "All systems", Icons.Rounded.Insights)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("ACTIVE TASKS", "00", "No tasks running", Modifier.weight(1f))
-                MetricCard("CONNECTED AGENTS", "01/04", "Coordinator ready", Modifier.weight(1f))
+                MetricCard("AGENT ROLES", "04", "One API model, four roles", Modifier.weight(1f))
                 MetricCard("SUCCESS RATE", "—", "Awaiting data", Modifier.weight(1f))
             }
         }
@@ -268,7 +268,7 @@ private fun AgentCard(tag: String, name: String, status: String, accent: Color, 
                     Icon(icon, null, tint = accent, modifier = Modifier.size(19.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(6.dp).background(if (status == "Orchestrating") Green else Color(0xFF64728A), CircleShape))
+                Box(Modifier.size(6.dp).background(when (status) { "Orchestrating", "Completed" -> Green; "Working" -> Cyan; "Failed" -> Color(0xFFFF8585); else -> Color(0xFF64728A) }, CircleShape))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tag, color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -567,7 +567,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
             }
         }
         Text(
-            "Các vai trò trên là cấu hình giao diện. Chạy nhiều agent, Terminal và Workspace cần backend/permission riêng ở các bước tiếp theo.",
+            "Bốn vai trò hiện đã chạy tuần tự qua API. Terminal, duyệt web và thao tác tệp sẽ được tích hợp thành công cụ riêng ở giai đoạn tiếp theo.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
         Spacer(Modifier.height(10.dp))
