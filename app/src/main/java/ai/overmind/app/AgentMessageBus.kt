@@ -88,7 +88,7 @@ object AgentMessageBus {
                 missionId = missionId,
                 title = task.title.take(180),
                 assignee = task.assignee,
-                approved = true,
+                approved = task.approved,
                 completed = false,
                 createdAt = System.currentTimeMillis()
             )
