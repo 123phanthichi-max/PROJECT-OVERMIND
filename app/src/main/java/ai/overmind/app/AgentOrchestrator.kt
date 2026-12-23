@@ -19,6 +19,13 @@ enum class StageStatus {
     FAILED
 }
 
+data class MissionTask(
+    val id: String,
+    val title: String,
+    val assignee: String,
+    val source: String = "Commander plan"
+)
+
 data class MissionOutcome(
     val missionId: String,
     val mission: String,
@@ -28,6 +35,7 @@ data class MissionOutcome(
     val review: String,
     val revision: String,
     val synthesis: String,
+    val tasks: List<MissionTask>,
     val finalOutput: String
 )
 
@@ -249,10 +257,17 @@ object AgentOrchestrator {
             """.trimIndent()
         )
 
+        val tasks = extractTasks(plan, cleanMission)
+
         val finalOutput = buildString {
             appendLine("## Quyết định cuối của Agent Meeting")
             appendLine()
             appendLine(synthesis)
+            appendLine()
+            appendLine("## Task Manager")
+            tasks.forEachIndexed { index, task ->
+                appendLine("${index + 1}. [${task.assignee}] ${task.title}")
+            }
             appendLine()
             appendLine("## Dấu vết thảo luận")
             appendLine()
@@ -284,7 +299,42 @@ object AgentOrchestrator {
             review = review,
             revision = revision,
             synthesis = synthesis,
+            tasks = tasks,
             finalOutput = finalOutput
         )
+    }
+
+    private fun extractTasks(plan: String, mission: String): List<MissionTask> {
+        val taskPattern = Regex("""^(?:[-*•]|\\d+[.)])\\s+(.+)$""")
+        val candidates = plan.lines()
+            .map { it.trim().removePrefix("**").removeSuffix("**").trim() }
+            .mapNotNull { line ->
+                taskPattern.find(line)?.groupValues?.getOrNull(1)
+                    ?.trim()
+                    ?.trimEnd(';', '.')
+                    ?.takeIf { it.length >= 8 }
+            }
+            .distinct()
+            .take(8)
+
+        val titles = candidates.ifEmpty {
+            listOf(
+                "Làm rõ yêu cầu và tiêu chí hoàn thành: $mission",
+                "Phân tích phương án và các rủi ro chính",
+                "Xây dựng đầu ra theo kế hoạch đã thống nhất",
+                "Kiểm tra kết quả và đề xuất bước tiếp theo"
+            )
+        }
+
+        return titles.mapIndexed { index, title ->
+            val normalized = title.lowercase()
+            val assignee = when {
+                listOf("nghiên cứu", "phân tích", "tìm hiểu", "dữ liệu").any { it in normalized } -> "Researcher"
+                listOf("kiểm tra", "đánh giá", "rủi ro", "review", "kiểm chứng").any { it in normalized } -> "Critic"
+                listOf("kế hoạch", "điều phối", "ưu tiên", "mục tiêu").any { it in normalized } -> "Commander"
+                else -> "Builder"
+            }
+            MissionTask(id = "task_${index + 1}", title = title.take(180), assignee = assignee)
+        }
     }
 }
