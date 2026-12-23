@@ -77,7 +77,7 @@ object AgentOrchestrator {
                 )
             )
             return try {
-                val toolAwarePrompt = systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(routeRole)
+                val toolAwarePrompt = systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
                 val firstOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to userPrompt.take(14000)),
@@ -310,7 +310,7 @@ object AgentOrchestrator {
             appendLine(revision)
             appendLine()
             appendLine("### Giới hạn hiện tại")
-            append("Đây là 6 lượt gọi API tuần tự. Các agent chưa có quyền tự chạy terminal, duyệt web hoặc sửa tệp trong phiên bản này. Kết quả là đề xuất từ model, chưa phải bằng chứng thực thi.")
+            append("Đây là 6 lượt gọi API tuần tự. Web search chỉ khả dụng với Researcher khi được bật trong Permission Center; Workspace và quyền tạo tệp cũng tuân theo cài đặt quyền. Không có quyền terminal. Kết quả tìm kiếm là nguồn tham khảo, cần kiểm chứng trước khi sử dụng.")
         }
 
         return MissionOutcome(
