@@ -50,6 +50,7 @@ object AgentOrchestrator {
             id: String,
             agent: String,
             title: String,
+            routeRole: String,
             systemPrompt: String,
             userPrompt: String
         ): String {
@@ -60,7 +61,8 @@ object AgentOrchestrator {
                 ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to userPrompt.take(14000)),
-                    systemPrompt = systemPrompt
+                    systemPrompt = systemPrompt,
+                    route = AgentRouteStore.get(context, routeRole)
                 ).take(12000).also { output ->
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.COMPLETED, "Hoàn tất lượt xử lý.", output)
@@ -84,6 +86,7 @@ object AgentOrchestrator {
             id = "commander_plan",
             agent = "Commander",
             title = "Phân tích và lập kế hoạch",
+            routeRole = "commander",
             systemPrompt = """
                 Bạn là Commander, điều phối viên của PROJECT-OVERMIND.
                 Phân tích nhiệm vụ, xác định mục tiêu, chia thành các bước nhỏ,
@@ -98,6 +101,7 @@ object AgentOrchestrator {
             id = "researcher",
             agent = "Researcher",
             title = "Nghiên cứu và phân tích",
+            routeRole = "researcher",
             systemPrompt = """
                 Bạn là Researcher trong nhóm PROJECT-OVERMIND.
                 Phân tích vấn đề dựa trên thông tin có trong yêu cầu và kế hoạch.
@@ -120,6 +124,7 @@ object AgentOrchestrator {
             id = "builder",
             agent = "Builder",
             title = "Tạo phương án thực hiện",
+            routeRole = "builder",
             systemPrompt = """
                 Bạn là Builder trong nhóm PROJECT-OVERMIND.
                 Tạo đầu ra thực tế nhất theo nhiệm vụ: thiết kế, mã nguồn, quy trình
@@ -146,6 +151,7 @@ object AgentOrchestrator {
             id = "critic",
             agent = "critic",
             title = "Phản biện và kiểm tra",
+            routeRole = "critic",
             systemPrompt = """
                 Bạn là Critic, reviewer độc lập của PROJECT-OVERMIND.
                 Tìm lỗi logic, điểm thiếu, giả định yếu, rủi ro bảo mật và cách kiểm chứng.
