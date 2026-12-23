@@ -11,6 +11,7 @@ import java.net.InetAddress
 import java.net.URI
 import java.net.URL
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
 import java.net.URLDecoder
@@ -134,6 +135,7 @@ object WebResearchTool {
      */
     private val safeHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY)
             .dns(Dns { hostname ->
                 val addresses = InetAddress.getAllByName(hostname).toList()
                 require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
