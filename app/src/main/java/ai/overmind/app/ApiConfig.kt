@@ -149,7 +149,11 @@ object ApiCompatibleClient {
         }
     }
 
-    suspend fun chat(context: Context, history: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
+    suspend fun chat(
+        context: Context,
+        history: List<Pair<String, String>>,
+        systemPrompt: String? = null
+    ): String = withContext(Dispatchers.IO) {
         val providerId = ApiConfigStore.providerId(context)
         val key = ApiKeyVault.load(context, providerId)
             ?: error("Chưa có API key. Hãy mở Cài đặt API để thêm khóa của nhà cung cấp.")
@@ -159,6 +163,9 @@ object ApiCompatibleClient {
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
         val messages = JSONArray()
+        if (!systemPrompt.isNullOrBlank()) {
+            messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
+        }
         history.forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
         }
