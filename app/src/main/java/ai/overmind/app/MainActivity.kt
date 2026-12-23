@@ -688,8 +688,8 @@ private fun SwarmScreen(
         AgentCard("AGENT 01", "Researcher", stageLabel(stages, "researcher"), Cyan, Icons.Rounded.Search, Modifier.fillMaxWidth())
         AgentCard("AGENT 02", "Builder · Draft", stageLabel(stages, "builder"), Green, Icons.Rounded.Code, Modifier.fillMaxWidth())
         AgentCard("AGENT 03", "Critic", stageLabel(stages, "critic"), Color(0xFFFFB86B), Icons.Rounded.Rule, Modifier.fillMaxWidth())
-        AgentCard("AGENT 02", "Builder · Revision", stageLabel(stages, "builder_revision"), Green, Icons.Rounded.EditNote, Modifier.fillMaxWidth())
-        AgentCard("CORE", "Commander · Synthesis", stageLabel(stages, "commander_synthesis"), Violet, Icons.Rounded.Gavel, Modifier.fillMaxWidth())
+        AgentCard("AGENT 02", "Builder · Revision", stageLabel(stages, "builder_revision"), Green, Icons.Rounded.Code, Modifier.fillMaxWidth())
+        AgentCard("CORE", "Commander · Synthesis", stageLabel(stages, "commander_synthesis"), Violet, Icons.Rounded.Psychology, Modifier.fillMaxWidth())
 
         if (stages.isNotEmpty()) {
             Text("TIẾN TRÌNH NHIỆM VỤ", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
