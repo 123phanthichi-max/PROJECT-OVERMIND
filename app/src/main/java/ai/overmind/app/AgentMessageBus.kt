@@ -161,6 +161,19 @@ object AgentMessageBus {
         return readTasks(raw).filter { it.missionId == missionId }.sortedBy { it.createdAt }
     }
 
+    @Synchronized
+    fun deleteMission(context: Context, missionId: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val messages = readMessages(prefs.getString(KEY_MESSAGES, null))
+            .filterNot { it.missionId == missionId }
+        val tasks = readTasks(prefs.getString(KEY_TASKS, null))
+            .filterNot { it.missionId == missionId }
+        prefs.edit()
+            .putString(KEY_MESSAGES, encodeMessages(messages).toString())
+            .putString(KEY_TASKS, encodeTasks(tasks).toString())
+            .apply()
+    }
+
     private fun saveTasks(
         prefs: android.content.SharedPreferences,
         tasks: List<BoardTask>
