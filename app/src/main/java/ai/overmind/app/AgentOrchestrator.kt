@@ -25,7 +25,8 @@ data class MissionTask(
     val id: String,
     val title: String,
     val assignee: String,
-    val source: String = "Commander plan"
+    val source: String = "Commander plan",
+    val approved: Boolean = true
 )
 
 data class MissionOutcome(
@@ -237,8 +238,11 @@ object AgentOrchestrator {
                 Bạn là Critic, reviewer độc lập của PROJECT-OVERMIND.
                 Tìm lỗi logic, điểm thiếu, giả định yếu, rủi ro bảo mật và cách kiểm chứng.
                 Đưa ra phản hồi cụ thể để Builder có thể sửa ngay. Phân loại:
-                nghiêm trọng / nên cải thiện / tùy chọn. Không tuyên bố đã chạy test
-                hay xác minh điều gì nếu chưa có công cụ. Trả lời tiếng Việt.
+                nghiêm trọng / nên cải thiện / tùy chọn. Cuối câu trả lời phải có mục
+                TASK_PROPOSALS với tối đa 3 nhiệm vụ khắc phục có thể hành động,
+                mỗi nhiệm vụ là một dòng bắt đầu bằng "- ". Nếu không có việc mới,
+                ghi "- Không có". Không tuyên bố đã chạy test nếu chưa có công cụ.
+                Trả lời tiếng Việt.
             """.trimIndent(),
             userPrompt = """
                 AGENT MEETING
@@ -323,7 +327,9 @@ object AgentOrchestrator {
             """.trimIndent()
         )
 
-        val tasks = extractTasks(plan, cleanMission)
+        val plannedTasks = extractTasks(plan, cleanMission)
+        val proposedTasks = extractTaskProposals(review)
+        val tasks = (plannedTasks + proposedTasks).take(11)
 
         val finalOutput = buildString {
             appendLine("## Quyết định cuối của Agent Meeting")
@@ -368,6 +374,37 @@ object AgentOrchestrator {
             tasks = tasks,
             finalOutput = finalOutput
         )
+    }
+
+    private fun extractTaskProposals(review: String): List<MissionTask> {
+        val section = review.substringAfter("TASK_PROPOSALS", "")
+        if (section.isBlank()) return emptyList()
+        val proposals = section.lines()
+            .map { it.trim() }
+            .mapNotNull { line ->
+                Regex("""^(?:[-*•]|\d+[.)])\s+(.+)$""").find(line)?.groupValues?.getOrNull(1)
+                    ?.trim()
+                    ?.trimEnd(';', '.')
+                    ?.takeIf { it.length >= 8 && !it.equals("Không có", ignoreCase = true) }
+            }
+            .distinct()
+            .take(3)
+        return proposals.mapIndexed { index, title ->
+            val normalized = title.lowercase()
+            val assignee = when {
+                listOf("nghiên cứu", "phân tích", "xác minh", "tìm hiểu").any { it in normalized } -> "Researcher"
+                listOf("kiểm tra", "đánh giá", "kiểm thử", "review").any { it in normalized } -> "Critic"
+                listOf("kế hoạch", "điều phối", "ưu tiên").any { it in normalized } -> "Commander"
+                else -> "Builder"
+            }
+            MissionTask(
+                id = "proposal_${UUID.randomUUID()}_${index + 1}",
+                title = title.take(180),
+                assignee = assignee,
+                source = "Critic proposal",
+                approved = false
+            )
+        }
     }
 
     private fun extractTasks(plan: String, mission: String): List<MissionTask> {
