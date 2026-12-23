@@ -338,7 +338,8 @@ object AgentOrchestrator {
             appendLine()
             appendLine("## Task Manager")
             tasks.forEachIndexed { index, task ->
-                appendLine("${index + 1}. [${task.assignee}] ${task.title}")
+                val state = if (task.approved) "APPROVED" else "PENDING APPROVAL"
+                appendLine("${index + 1}. [$state] [${task.assignee}] ${task.title}")
             }
             appendLine()
             appendLine("## Dấu vết thảo luận")
