@@ -1047,7 +1047,7 @@ private fun SwarmScreen(
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(task.title, color = White, fontSize = 10.sp, lineHeight = 15.sp)
-                                        Text("Đề xuất · ${task.assignee}", color = Color(0xFFFFB86B), fontSize = 9.sp)
+                                        Text("${task.source} · ${task.assignee}", color = Color(0xFFFFB86B), fontSize = 9.sp)
                                     }
                                     BouncyButton(
                                         onClick = {
