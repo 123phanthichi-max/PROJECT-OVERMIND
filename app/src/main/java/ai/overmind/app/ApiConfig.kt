@@ -104,6 +104,27 @@ object AgentRouteStore {
             .remove("${role}_model")
             .apply()
     }
+
+    fun validate(context: Context): List<String> {
+        val labels = mapOf(
+            "commander" to "Commander",
+            "researcher" to "Researcher",
+            "builder" to "Builder",
+            "critic" to "Critic"
+        )
+        return roles.flatMap { role ->
+            val route = get(context, role)
+            val issues = mutableListOf<String>()
+            if (route.model.isBlank()) issues += "${labels[role]}: chưa nhập Model ID."
+            if (!ApiKeyVault.hasKey(context, route.providerId)) {
+                issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
+            }
+            if (route.providerId == "custom" && !ApiConfigStore.baseUrl(context).startsWith("https://")) {
+                issues += "${labels[role]}: Custom endpoint cần HTTPS trong API Settings."
+            }
+            issues
+        }.distinct()
+    }
 }
 
 object ApiKeyVault {
