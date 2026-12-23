@@ -1508,7 +1508,12 @@ private fun ChatScreen(padding: PaddingValues) {
                             val history = messages.map { message ->
                                 (if (message.fromUser) "user" else "assistant") to message.text
                             }
-                            val answer = ApiCompatibleClient.chat(context, history)
+                            val chatRoute = AgentRouteStore.get(context, "commander")
+                            val answer = ApiCompatibleClient.chat(
+                                context = context,
+                                history = history,
+                                route = chatRoute
+                            )
                             messages.add(
                                 ChatMessage(
                                     id = System.currentTimeMillis() + 1,
