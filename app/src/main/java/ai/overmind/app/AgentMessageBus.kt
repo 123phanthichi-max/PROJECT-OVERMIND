@@ -1,0 +1,244 @@
+package ai.overmind.app
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class AgentBusMessage(
+    val id: String,
+    val missionId: String,
+    val sender: String,
+    val recipient: String,
+    val content: String,
+    val createdAt: Long
+)
+
+data class BoardTask(
+    val id: String,
+    val missionId: String,
+    val title: String,
+    val assignee: String,
+    val approved: Boolean,
+    val completed: Boolean,
+    val createdAt: Long
+)
+
+/**
+ * On-device message bus and dynamic task board.
+ *
+ * Messages are an auditable local transcript of agent hand-offs. Tasks are
+ * scoped to a mission and stored in private app preferences. This is not a
+ * remote multi-device message broker.
+ */
+object AgentMessageBus {
+    private const val PREFS = "overmind_agent_bus"
+    private const val KEY_MESSAGES = "messages"
+    private const val KEY_TASKS = "tasks"
+    private const val MAX_MESSAGES = 500
+    private const val MAX_TASKS = 120
+    private val roles = setOf("Commander", "Researcher", "Builder", "Critic", "User", "Swarm")
+
+    @Synchronized
+    fun publish(
+        context: Context,
+        missionId: String,
+        sender: String,
+        recipient: String,
+        content: String
+    ): AgentBusMessage {
+        require(missionId.isNotBlank())
+        require(sender in roles && recipient in roles)
+        val message = AgentBusMessage(
+            id = UUID.randomUUID().toString(),
+            missionId = missionId,
+            sender = sender,
+            recipient = recipient,
+            content = content.take(5000),
+            createdAt = System.currentTimeMillis()
+        )
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val items = readMessages(prefs.getString(KEY_MESSAGES, null)).toMutableList()
+        items.add(message)
+        val bounded = items.takeLast(MAX_MESSAGES)
+        prefs.edit().putString(KEY_MESSAGES, encodeMessages(bounded).toString()).apply()
+        return message
+    }
+
+    fun messages(context: Context, missionId: String): List<AgentBusMessage> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MESSAGES, null)
+        return readMessages(raw).filter { it.missionId == missionId }.sortedBy { it.createdAt }
+    }
+
+    @Synchronized
+    fun ensureTasks(
+        context: Context,
+        missionId: String,
+        initialTasks: List<MissionTask>
+    ): List<BoardTask> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = readTasks(prefs.getString(KEY_TASKS, null)).toMutableList()
+        val existing = all.filter { it.missionId == missionId }
+        if (existing.isNotEmpty()) return existing.sortedBy { it.createdAt }
+
+        val seeded = initialTasks.take(30).map { task ->
+            BoardTask(
+                id = task.id,
+                missionId = missionId,
+                title = task.title.take(180),
+                assignee = task.assignee,
+                approved = true,
+                completed = false,
+                createdAt = System.currentTimeMillis()
+            )
+        }
+        saveTasks(prefs, all + seeded)
+        return seeded
+    }
+
+    @Synchronized
+    fun proposeTask(
+        context: Context,
+        missionId: String,
+        title: String,
+        assignee: String
+    ): BoardTask {
+        require(missionId.isNotBlank())
+        require(title.isNotBlank() && title.length <= 180)
+        require(assignee in setOf("Commander", "Researcher", "Builder", "Critic"))
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = readTasks(prefs.getString(KEY_TASKS, null)).toMutableList()
+        require(all.count { it.missionId == missionId } < 30) {
+            "Mỗi nhiệm vụ chỉ được có tối đa 30 task."
+        }
+        val task = BoardTask(
+            id = UUID.randomUUID().toString(),
+            missionId = missionId,
+            title = title.trim(),
+            assignee = assignee,
+            approved = false,
+            completed = false,
+            createdAt = System.currentTimeMillis()
+        )
+        saveTasks(prefs, all + task)
+        publish(context, missionId, "User", "Commander", "Đề xuất task mới: [${task.assignee}] ${task.title}")
+        return task
+    }
+
+    @Synchronized
+    fun approveTask(context: Context, missionId: String, taskId: String): List<BoardTask> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
+            if (task.missionId == missionId && task.id == taskId) task.copy(approved = true) else task
+        }
+        saveTasks(prefs, all)
+        val approved = all.firstOrNull { it.missionId == missionId && it.id == taskId }
+        if (approved != null) publish(context, "User", "Commander", "Builder", "Commander đã duyệt task: ${approved.title}")
+        return all.filter { it.missionId == missionId }.sortedBy { it.createdAt }
+    }
+
+    @Synchronized
+    fun setCompleted(
+        context: Context,
+        missionId: String,
+        taskId: String,
+        completed: Boolean
+    ): List<BoardTask> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
+            if (task.missionId == missionId && task.id == taskId && task.approved) {
+                task.copy(completed = completed)
+            } else task
+        }
+        saveTasks(prefs, all)
+        return all.filter { it.missionId == missionId }.sortedBy { it.createdAt }
+    }
+
+    fun tasks(context: Context, missionId: String): List<BoardTask> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TASKS, null)
+        return readTasks(raw).filter { it.missionId == missionId }.sortedBy { it.createdAt }
+    }
+
+    private fun saveTasks(
+        prefs: android.content.SharedPreferences,
+        tasks: List<BoardTask>
+    ) {
+        prefs.edit().putString(KEY_TASKS, encodeTasks(tasks.takeLast(MAX_TASKS)).toString()).apply()
+    }
+
+    private fun readMessages(raw: String?): List<AgentBusMessage> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    add(
+                        AgentBusMessage(
+                            id = item.optString("id"),
+                            missionId = item.optString("missionId"),
+                            sender = item.optString("sender"),
+                            recipient = item.optString("recipient"),
+                            content = item.optString("content"),
+                            createdAt = item.optLong("createdAt")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun readTasks(raw: String?): List<BoardTask> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    add(
+                        BoardTask(
+                            id = item.optString("id"),
+                            missionId = item.optString("missionId"),
+                            title = item.optString("title"),
+                            assignee = item.optString("assignee"),
+                            approved = item.optBoolean("approved"),
+                            completed = item.optBoolean("completed"),
+                            createdAt = item.optLong("createdAt")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeMessages(items: List<AgentBusMessage>) = JSONArray().apply {
+        items.forEach { item ->
+            put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("missionId", item.missionId)
+                    .put("sender", item.sender)
+                    .put("recipient", item.recipient)
+                    .put("content", item.content)
+                    .put("createdAt", item.createdAt)
+            )
+        }
+    }
+
+    private fun encodeTasks(items: List<BoardTask>) = JSONArray().apply {
+        items.forEach { item ->
+            put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("missionId", item.missionId)
+                    .put("title", item.title)
+                    .put("assignee", item.assignee)
+                    .put("approved", item.approved)
+                    .put("completed", item.completed)
+                    .put("createdAt", item.createdAt)
+            )
+        }
+    }
+}
