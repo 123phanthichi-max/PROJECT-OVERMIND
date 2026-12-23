@@ -964,16 +964,39 @@ private fun SwarmScreen(
                     )
                     approvedTasks.forEach { task ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = task.completed,
-                                onCheckedChange = { checked ->
-                                    viewModel.setTaskCompleted(result.missionId, task.id, checked)
-                                },
-                                colors = CheckboxDefaults.colors(checkedColor = Green, uncheckedColor = Muted, checkmarkColor = Ink)
-                            )
+                            when {
+                                task.running -> CircularProgressIndicator(modifier = Modifier.size(19.dp), strokeWidth = 2.dp, color = Cyan)
+                                task.completed -> Icon(Icons.Rounded.CheckCircle, null, tint = Green, modifier = Modifier.size(19.dp))
+                                task.error.isNotBlank() -> Icon(Icons.Rounded.ErrorOutline, null, tint = Color(0xFFFF8585), modifier = Modifier.size(19.dp))
+                                else -> Icon(Icons.Rounded.Schedule, null, tint = Muted, modifier = Modifier.size(19.dp))
+                            }
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(task.title, color = if (task.completed) Muted else White, fontSize = 11.sp, lineHeight = 16.sp)
-                                Text("Assigned to ${task.assignee}", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                Text(task.title, color = if (task.completed) Muted else White, fontSize = 11.sp, lineHeight = 16.dp)
+                                Text(
+                                    when {
+                                        task.running -> "${task.assignee} đang thực thi..."
+                                        task.completed -> "${task.assignee} · hoàn thành"
+                                        task.error.isNotBlank() -> "${task.assignee} · thực thi thất bại"
+                                        else -> "${task.assignee} · đã duyệt, đang chờ"
+                                    },
+                                    color = when {
+                                        task.running -> Cyan
+                                        task.completed -> Green
+                                        task.error.isNotBlank() -> Color(0xFFFF8585)
+                                        else -> Muted
+                                    },
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (task.result.isNotBlank()) {
+                                    Text(task.result.take(220), color = Muted, fontSize = 9.sp, lineHeight = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (task.error.isNotBlank() && !task.running) {
+                                TextButton(onClick = { viewModel.retryTask(result.missionId, task.id) }) {
+                                    Text("Thử lại", color = Cyan, fontSize = 9.sp)
+                                }
                             }
                         }
                     }
@@ -991,7 +1014,7 @@ private fun SwarmScreen(
                                         modifier = Modifier.height(36.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("Duyệt & gửi", fontSize = 10.sp)
+                                        Text("Duyệt & chạy", fontSize = 10.sp)
                                     }
                                 }
                             }
@@ -1042,7 +1065,7 @@ private fun SwarmScreen(
                             Text("Đề xuất task", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text("Duyệt sẽ gửi thông điệp giao việc cho agent. Agent chưa tự thức dậy để thực thi; checkbox hiện chỉ là đánh dấu hoàn thành thủ công.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                    Text("Khi Commander duyệt, agent được gọi bằng model đã cấu hình. Task chỉ tự hoàn thành khi agent trả kết quả; task lỗi có thể chạy lại.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 }
             }
         }
