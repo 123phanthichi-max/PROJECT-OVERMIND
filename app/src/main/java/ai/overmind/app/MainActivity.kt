@@ -743,14 +743,14 @@ private fun SwarmScreen(
             Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Checklist, null, tint = Cyan, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.ListAlt, null, tint = Cyan, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("TASK MANAGER", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         Spacer(Modifier.weight(1f))
                         Text("$completedCount / ${tasks.size}", color = if (completedCount == tasks.size) Green else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(
-                        progress = { if (tasks.isEmpty()) 0f else completedCount.toFloat() / tasks.size.toFloat() },
+                        progress = if (tasks.isEmpty()) 0f else completedCount.toFloat() / tasks.size.toFloat(),
                         modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
                         color = Green,
                         trackColor = Color(0xFF2A3549)
