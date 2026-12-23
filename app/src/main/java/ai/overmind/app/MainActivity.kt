@@ -69,7 +69,6 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 private fun OvermindApp() {
     var selected by remember { mutableStateOf(Tab.Home) }
     var prompt by remember { mutableStateOf("") }
-    var running by remember { mutableStateOf(false) }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -112,13 +111,13 @@ private fun OvermindApp() {
                     padding = padding,
                     prompt = prompt,
                     onPromptChange = { prompt = it },
-                    running = running,
-                    onRun = { if (prompt.isNotBlank()) running = true },
+                    running = false,
+                    onRun = { if (prompt.isNotBlank()) selected = Tab.Swarm },
                     onSettingsClick = { selected = Tab.Settings }
                 )
                 Tab.Chat -> ChatScreen(padding)
                 Tab.Settings -> ApiSettingsScreen(padding)
-                Tab.Swarm -> SwarmScreen(padding)
+                Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it })
                 Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
                 Tab.Workspace -> SimpleScreen(padding, "Workspace", "Projects, files and agent-generated artifacts.", Icons.Rounded.FolderOpen)
             }
@@ -218,7 +217,7 @@ private fun HomeScreen(
                         Spacer(Modifier.weight(1f))
                         Icon(Icons.Rounded.ArrowForward, null)
                     }
-                    Text("Agent execution is a UI preview. Connect providers in a later build.", color = Color(0xFF9DA9C1), fontSize = 10.sp)
+                    Text("Missions use the model configured in API settings. Each role is a separate API call.", color = Color(0xFF9DA9C1), fontSize = 10.sp)
                 }
             }
         }
@@ -576,14 +575,192 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
 }
 
 @Composable
-private fun SwarmScreen(padding: PaddingValues) {
-    Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Agent swarm", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("A small team, one shared mission.", color = Muted, fontSize = 13.sp)
-        AgentCard("CORE", "Commander", "Orchestrating", Violet, Icons.Rounded.Psychology, Modifier.fillMaxWidth())
-        AgentCard("AGENT 01", "Researcher", "Standby", Cyan, Icons.Rounded.Search, Modifier.fillMaxWidth())
-        AgentCard("AGENT 02", "Builder", "Standby", Green, Icons.Rounded.Code, Modifier.fillMaxWidth())
-        AgentCard("AGENT 03", "Critic", "Standby", Color(0xFFFFB86B), Icons.Rounded.Rule, Modifier.fillMaxWidth())
+private fun SwarmScreen(
+    padding: PaddingValues,
+    missionDraft: String,
+    onPromptChange: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
+    var outcome by remember { mutableStateOf<MissionOutcome?>(null) }
+    val stages = remember { mutableStateListOf<AgentStage>() }
+
+    Column(
+        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("AGENT ORCHESTRATOR", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+            Text("Mission control", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            Text("Commander phân công từng lượt cho Researcher, Builder và Critic.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+
+        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Flag, null, tint = Violet, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("NHIỆM VỤ MỚI", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                }
+                OutlinedTextField(
+                    value = missionDraft,
+                    onValueChange = onPromptChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Mô tả mục tiêu cần cả nhóm xử lý...", color = Muted, fontSize = 12.sp) },
+                    minLines = 3,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Violet,
+                        unfocusedBorderColor = Color(0xFF35425A),
+                        focusedTextColor = White,
+                        unfocusedTextColor = White,
+                        cursorColor = Cyan
+                    )
+                )
+                Button(
+                    onClick = {
+                        val mission = missionDraft.trim()
+                        if (mission.isNotBlank() && !running) {
+                            running = true
+                            errorMessage = ""
+                            outcome = null
+                            stages.clear()
+                            scope.launch {
+                                try {
+                                    outcome = AgentOrchestrator.runMission(context, mission) { update ->
+                                        val index = stages.indexOfFirst { it.id == update.id }
+                                        if (index >= 0) stages[index] = update else stages.add(update)
+                                    }
+                                } catch (error: Exception) {
+                                    errorMessage = error.message ?: "Nhiệm vụ thất bại."
+                                } finally {
+                                    running = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = missionDraft.isNotBlank() && !running,
+                    modifier = Modifier.fillMaxWidth().height(49.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Violet,
+                        disabledContainerColor = Color(0xFF34364A)
+                    )
+                ) {
+                    if (running) {
+                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = Color.White)
+                        Spacer(Modifier.width(9.dp))
+                    } else {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    Text(if (running) "Đang điều phối..." else "Khởi chạy nhiệm vụ", fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Một nhiệm vụ chạy 4 lượt API tuần tự. Các vai trò dùng cùng model đã chọn, không phải 4 model riêng.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("ĐỘI AGENT", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.weight(1f))
+            Text(if (running) "WORKING" else if (outcome != null) "COMPLETED" else "STANDBY",
+                color = if (running) Cyan else if (outcome != null) Green else Muted,
+                fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+
+        AgentCard("CORE", "Commander", stageLabel(stages, "commander_plan"), Violet, Icons.Rounded.Psychology, Modifier.fillMaxWidth())
+        AgentCard("AGENT 01", "Researcher", stageLabel(stages, "researcher"), Cyan, Icons.Rounded.Search, Modifier.fillMaxWidth())
+        AgentCard("AGENT 02", "Builder", stageLabel(stages, "builder"), Green, Icons.Rounded.Code, Modifier.fillMaxWidth())
+        AgentCard("AGENT 03", "Critic", stageLabel(stages, "critic"), Color(0xFFFFB86B), Icons.Rounded.Rule, Modifier.fillMaxWidth())
+
+        if (stages.isNotEmpty()) {
+            Text("TIẾN TRÌNH NHIỆM VỤ", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            stages.forEach { stage ->
+                val accent = when (stage.status) {
+                    StageStatus.RUNNING -> Cyan
+                    StageStatus.COMPLETED -> Green
+                    StageStatus.FAILED -> Color(0xFFFF8585)
+                    StageStatus.WAITING -> Muted
+                }
+                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                when (stage.status) {
+                                    StageStatus.RUNNING -> Icons.Rounded.Sync
+                                    StageStatus.COMPLETED -> Icons.Rounded.CheckCircle
+                                    StageStatus.FAILED -> Icons.Rounded.ErrorOutline
+                                    StageStatus.WAITING -> Icons.Rounded.Schedule
+                                },
+                                null, tint = accent, modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(stage.agent, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(stage.title, color = Muted, fontSize = 10.sp)
+                            }
+                            Text(stage.status.name, color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(stage.detail, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                        if (stage.output.isNotBlank()) {
+                            var expanded by remember(stage.id) { mutableStateOf(false) }
+                            TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                                Text(if (expanded) "Thu gọn kết quả" else "Xem kết quả agent", color = Cyan, fontSize = 10.sp)
+                                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Cyan, modifier = Modifier.size(16.dp))
+                            }
+                            AnimatedVisibility(visible = expanded) {
+                                Text(stage.output, color = Color(0xFFD5DDF0), fontSize = 11.sp, lineHeight = 17.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (errorMessage.isNotBlank()) {
+            Surface(color = Color(0xFF351F2B), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.ErrorOutline, null, tint = Color(0xFFFF8585))
+                    Spacer(Modifier.width(8.dp))
+                    Text(errorMessage, color = Color(0xFFFFB4B4), fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+
+        outcome?.let { result ->
+            Surface(
+                color = Color(0xFF17263A),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF315A5A), RoundedCornerShape(18.dp))
+            ) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.TaskAlt, null, tint = Green, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("MISSION REPORT", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    }
+                    Text(result.finalOutput, color = White, fontSize = 11.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+private fun stageLabel(stages: List<AgentStage>, id: String): String {
+    val stage = stages.firstOrNull { it.id == id } ?: return "Standby"
+    return when (stage.status) {
+        StageStatus.WAITING -> "Waiting"
+        StageStatus.RUNNING -> "Working"
+        StageStatus.COMPLETED -> "Completed"
+        StageStatus.FAILED -> "Failed"
     }
 }
 
