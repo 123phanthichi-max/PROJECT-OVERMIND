@@ -31,6 +31,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -56,7 +59,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Chat("Chat", Icons.Rounded.ChatBubbleOutline),
     Swarm("Swarm", Icons.Rounded.Hub),
     Terminal("Terminal", Icons.Rounded.Terminal),
-    Workspace("Files", Icons.Rounded.FolderOpen)
+    Workspace("Files", Icons.Rounded.FolderOpen),
+    Settings("API", Icons.Rounded.Settings)
 }
 
 @Composable
@@ -107,9 +111,11 @@ private fun OvermindApp() {
                     prompt = prompt,
                     onPromptChange = { prompt = it },
                     running = running,
-                    onRun = { if (prompt.isNotBlank()) running = true }
+                    onRun = { if (prompt.isNotBlank()) running = true },
+                    onSettingsClick = { selected = Tab.Settings }
                 )
                 Tab.Chat -> ChatScreen(padding)
+                Tab.Settings -> ApiSettingsScreen(padding)
                 Tab.Swarm -> SwarmScreen(padding)
                 Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
                 Tab.Workspace -> SimpleScreen(padding, "Workspace", "Projects, files and agent-generated artifacts.", Icons.Rounded.FolderOpen)
@@ -124,7 +130,8 @@ private fun HomeScreen(
     prompt: String,
     onPromptChange: (String) -> Unit,
     running: Boolean,
-    onRun: () -> Unit
+    onRun: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
@@ -149,8 +156,12 @@ private fun HomeScreen(
                     Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).background(Green, CircleShape))
                         Spacer(Modifier.width(6.dp))
-                        Text("SYSTEM ONLINE", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("LOCAL READY", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+                Spacer(Modifier.width(5.dp))
+                IconButton(onClick = onSettingsClick) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "API settings", tint = Muted)
                 }
             }
         }
@@ -305,6 +316,263 @@ private fun ActivityRow(title: String, detail: String, time: String, accent: Col
     }
 }
 
+
+@Composable
+private fun ApiSettingsScreen(padding: PaddingValues) {
+    val context = LocalContext.current
+    val initialProvider = ApiConfigStore.providerId(context)
+    var providerId by remember { mutableStateOf(initialProvider) }
+    var model by remember { mutableStateOf(ApiConfigStore.model(context)) }
+    var baseUrl by remember { mutableStateOf(ApiConfigStore.baseUrl(context)) }
+    var apiKey by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+    var hasSavedKey by remember { mutableStateOf(ApiKeyVault.hasKey(context, initialProvider)) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var statusGood by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val provider = ApiProviders.byId(providerId)
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("API CONNECTIONS", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("Kết nối model có sẵn", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            }
+            Surface(color = Color(0xFF15352F), shape = CircleShape) {
+                Text("LOCAL", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+            }
+        }
+        Text(
+            "OVERMIND không tự huấn luyện model. Chọn nhà cung cấp, nhập API key của bạn và gọi model qua API.",
+            color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+        )
+
+        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("NHÀ CUNG CẤP", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Box {
+                    OutlinedButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
+                    ) {
+                        Text(provider.label, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                        Icon(Icons.Rounded.ExpandMore, null, tint = Violet)
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        ApiProviders.all.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    providerId = option.id
+                                    model = option.defaultModel
+                                    baseUrl = option.defaultBaseUrl
+                                    apiKey = ""
+                                    hasSavedKey = ApiKeyVault.hasKey(context, option.id)
+                                    status = ""
+                                    menuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Text("MODEL ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Ví dụ: gpt-4o-mini", color = Muted) },
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A),
+                        focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan
+                    )
+                )
+
+                Text("API BASE URL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("https://.../v1", color = Muted) },
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A),
+                        focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan
+                    )
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("API KEY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Spacer(Modifier.weight(1f))
+                    if (hasSavedKey) {
+                        Text("ĐÃ LƯU TRÊN THIẾT BỊ", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text(if (hasSavedKey) "Để trống để giữ key hiện tại" else "Dán API key tại đây", color = Muted) },
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "Toggle API key visibility", tint = Muted)
+                        }
+                    },
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A),
+                        focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan
+                    )
+                )
+
+                Button(
+                    onClick = {
+                        try {
+                            ApiConfigStore.save(context, providerId, model, baseUrl)
+                            if (apiKey.isNotBlank()) {
+                                ApiKeyVault.save(context, providerId, apiKey.trim())
+                                apiKey = ""
+                            }
+                            hasSavedKey = ApiKeyVault.hasKey(context, providerId)
+                            status = "Đã lưu cấu hình an toàn trên thiết bị."
+                            statusGood = true
+                        } catch (error: Exception) {
+                            status = "Không thể lưu: ${error.message ?: "lỗi không xác định"}"
+                            statusGood = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet)
+                ) {
+                    Icon(Icons.Rounded.Save, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Lưu cấu hình", fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (apiKey.isNotBlank()) {
+                            try {
+                                ApiKeyVault.save(context, providerId, apiKey.trim())
+                                apiKey = ""
+                                hasSavedKey = true
+                            } catch (error: Exception) {
+                                status = "Không thể lưu key: ${error.message ?: "lỗi"}"
+                                statusGood = false
+                            }
+                        }
+                        ApiConfigStore.save(context, providerId, model, baseUrl)
+                        if (!hasSavedKey && !ApiKeyVault.hasKey(context, providerId)) {
+                            status = "Nhập và lưu API key trước khi kiểm tra."
+                            statusGood = false
+                        } else {
+                            testing = true
+                            status = "Đang kiểm tra endpoint /models..."
+                            scope.launch {
+                                val result = ApiCompatibleClient.testConnection(context)
+                                testing = false
+                                statusGood = result.isSuccess
+                                status = result.fold({ it }, { it.message ?: "Không thể kết nối API." })
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    enabled = !testing,
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                ) {
+                    if (testing) {
+                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = Cyan)
+                        Spacer(Modifier.width(8.dp))
+                    } else {
+                        Icon(Icons.Rounded.WifiTethering, null)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (testing) "Đang kiểm tra..." else "Kiểm tra kết nối")
+                }
+
+                if (hasSavedKey) {
+                    TextButton(
+                        onClick = {
+                            ApiKeyVault.delete(context, providerId)
+                            hasSavedKey = false
+                            apiKey = ""
+                            status = "Đã xóa API key đã lưu trên thiết bị."
+                            statusGood = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFFF8B8B))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Xóa API key", color = Color(0xFFFF8B8B))
+                    }
+                }
+                if (status.isNotBlank()) {
+                    Text(status, color = if (statusGood) Green else Color(0xFFFFA0A0), fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+
+        Surface(color = Color(0xFF17263A), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Security, null, tint = Cyan, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("BẢO MẬT API KEY", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+                Text(
+                    "Key được mã hóa bằng Android Keystore và lưu riêng trên thiết bị. Key không được ghi vào mã nguồn hay GitHub. Chỉ nhập key của tài khoản bạn được phép sử dụng, và không gửi key vào khung chat.",
+                    color = Color(0xFFB6C3D8), fontSize = 11.sp, lineHeight = 17.sp
+                )
+                Text(
+                    "Bản này hỗ trợ API tương thích OpenAI Chat Completions: OpenAI, OpenRouter, DeepSeek, Groq và endpoint tùy chỉnh. Nhà cung cấp khác cần adapter riêng.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 16.sp
+                )
+            }
+        }
+
+        Text("AGENT WORKSPACE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        listOf(
+            Triple("Commander", "Điều phối nhiệm vụ và chọn agent", Violet),
+            Triple("Researcher", "Thu thập thông tin và tổng hợp", Cyan),
+            Triple("Builder", "Thực hiện tác vụ và tạo sản phẩm", Green),
+            Triple("Critic", "Kiểm tra kết quả và tìm lỗi", Color(0xFFFFB86B))
+        ).forEach { (name, description, accent) ->
+            Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).background(accent, CircleShape))
+                    Spacer(Modifier.width(11.dp))
+                    Column {
+                        Text(name, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(description, color = Muted, fontSize = 10.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("ROLE", color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Text(
+            "Các vai trò trên là cấu hình giao diện. Chạy nhiều agent, Terminal và Workspace cần backend/permission riêng ở các bước tiếp theo.",
+            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+        )
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
 @Composable
 private fun SwarmScreen(padding: PaddingValues) {
     Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -348,11 +616,12 @@ private data class ChatMessage(
 
 @Composable
 private fun ChatScreen(padding: PaddingValues) {
+    val context = LocalContext.current
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
                 id = 1L,
-                text = "Xin chào! Tôi là Overmind, bộ điều phối của nhóm agent. Bạn có thể giao nhiệm vụ, đặt câu hỏi hoặc yêu cầu tôi chia nhỏ một dự án.\n\nHiện tại đây là bản dựng giao diện. Kết nối AI thật sẽ được thực hiện sau khi phần chat được hoàn thiện.",
+                text = "Xin chào! Tôi là Overmind, bộ điều phối của bạn. Hãy cấu hình API trong mục API để kết nối với model do bạn chọn. OVERMIND không tự tạo hay huấn luyện model.",
                 fromUser = false,
                 time = "BÂY GIỜ"
             )
@@ -428,16 +697,31 @@ private fun ChatScreen(padding: PaddingValues) {
                     draft = ""
                     isTyping = true
                     scope.launch {
-                        kotlinx.coroutines.delay(850)
-                        messages.add(
-                            ChatMessage(
-                                id = System.currentTimeMillis() + 1,
-                                text = "Đã nhận yêu cầu. Đây hiện là bản giao diện thử nghiệm nên chưa gọi mô hình AI. Sau khi căn chỉnh xong, chúng ta sẽ nối khung chat này với backend và hệ thống agent.",
-                                fromUser = false,
-                                time = "BẢN XEM TRƯỚC"
+                        try {
+                            val history = messages.map { message ->
+                                (if (message.fromUser) "user" else "assistant") to message.text
+                            }
+                            val answer = ApiCompatibleClient.chat(context, history)
+                            messages.add(
+                                ChatMessage(
+                                    id = System.currentTimeMillis() + 1,
+                                    text = answer,
+                                    fromUser = false,
+                                    time = "API RESPONSE"
+                                )
                             )
-                        )
-                        isTyping = false
+                        } catch (error: Exception) {
+                            messages.add(
+                                ChatMessage(
+                                    id = System.currentTimeMillis() + 1,
+                                    text = "Không thể gọi API: ${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
+                                    fromUser = false,
+                                    time = "CONNECTION ERROR"
+                                )
+                            )
+                        } finally {
+                            isTyping = false
+                        }
                     }
                 }
             }
