@@ -586,7 +586,9 @@ private fun BouncyButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp),
+    colors: ButtonColors = ButtonDefaults.buttonColors(containerColor = Violet, disabledContainerColor = Color(0xFF34364A)),
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -602,6 +604,8 @@ private fun BouncyButton(
         enabled = enabled,
         interactionSource = interactionSource,
         contentPadding = contentPadding,
+        shape = shape,
+        colors = colors,
         content = content
     )
 }
