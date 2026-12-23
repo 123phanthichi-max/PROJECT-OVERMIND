@@ -62,7 +62,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Swarm("Swarm", Icons.Rounded.Hub),
     Terminal("Terminal", Icons.Rounded.Terminal),
     Workspace("Files", Icons.Rounded.FolderOpen),
-    Settings("API", Icons.Rounded.Settings)
+    Settings("API", Icons.Rounded.Settings),
+    Access("Access", Icons.Rounded.AdminPanelSettings)
 }
 
 @Composable
@@ -117,6 +118,7 @@ private fun OvermindApp() {
                 )
                 Tab.Chat -> ChatScreen(padding)
                 Tab.Settings -> ApiSettingsScreen(padding)
+                Tab.Access -> PermissionCenterScreen(padding)
                 Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it })
                 Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
                 Tab.Workspace -> WorkspaceScreen(padding)
