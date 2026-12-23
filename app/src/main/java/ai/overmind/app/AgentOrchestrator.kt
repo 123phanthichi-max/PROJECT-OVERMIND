@@ -172,10 +172,17 @@ object AgentOrchestrator {
                 NHIỆM VỤ:
                 $cleanMission
 
+                KẾ HOẠCH CỦA COMMANDER:
+                $plan
+
+                PHÂN TÍCH CỦA RESEARCHER:
+                $research
+
                 ĐẦU RA CỦA BUILDER:
                 $build
 
-                Hãy review chặt chẽ, chỉ ra vấn đề và đề xuất chỉnh sửa cụ thể.
+                Hãy review toàn bộ chuỗi lập kế hoạch, phân tích và phương án thực hiện.
+                Chỉ ra mâu thuẫn giữa các agent, điểm thiếu và đề xuất chỉnh sửa cụ thể.
             """.trimIndent()
         )
 
