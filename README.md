@@ -15,7 +15,7 @@ The app keeps user-approved facts in an app-private user_memory.json file. Memor
 
 To clear the file, say: Xóa toàn bộ bộ nhớ.
 
-Memory is local to this app installation. It is not uploaded as a separate profile, and it should never contain passwords, API keys, tokens, exact home addresses, health details, or other sensitive information.
+The file is stored in the app-private storage on this device, but saved facts are added to model system prompts and therefore sent to the API provider selected for each request. Do not save passwords, API keys, tokens, exact home addresses, health details, or other sensitive information. Memory does not sync between devices.
 
 ## Tool safety
 Agents can only request tools exposed to their role and enabled in Permission Center. Workspace access is confined to the app-private workspace. Web tools access public HTTPS sources. There is no terminal tool or unrestricted device-file access. Tool output is treated as data, not instructions.
