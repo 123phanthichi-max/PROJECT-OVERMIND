@@ -88,7 +88,7 @@ object AgentOrchestrator {
                 val toolResult = AgentToolRegistry.executeRequested(context, routeRole, firstOutput)
                 val finalAgentOutput = if (toolResult != null) {
                     onStageChanged(
-                        AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi ${toolResult.toolName} trong Workspace...")
+                        AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
                     val followUp = ApiCompatibleClient.chat(
                         context = context,
@@ -146,7 +146,9 @@ object AgentOrchestrator {
                 Phân tích vấn đề dựa trên thông tin có trong yêu cầu và kế hoạch.
                 Phân biệt rõ dữ kiện, suy luận và điều chưa biết. Không bịa nguồn,
                 số liệu, kết quả tìm kiếm hoặc hành động bên ngoài. Nếu thiếu dữ liệu,
-                nêu rõ giả định và câu hỏi cần xác minh. Trả lời bằng tiếng Việt.
+                nêu rõ giả định và câu hỏi cần xác minh.
+                Khi cần thông tin hiện tại, hãy dùng web.search nếu công cụ được cấp.
+                Ghi lại tiêu đề và URL nguồn; không coi đoạn trích là xác minh cuối cùng. Trả lời bằng tiếng Việt.
             """.trimIndent(),
             userPrompt = """
                 NHIỆM VỤ:
