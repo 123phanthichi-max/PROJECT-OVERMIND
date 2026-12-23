@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -204,7 +205,7 @@ object ApiKeyVault {
 
 object ApiCompatibleClient {
     suspend fun testConnection(context: Context): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val providerId = ApiConfigStore.providerId(context)
             val key = ApiKeyVault.load(context, providerId)
                 ?: error("Chưa lưu API key cho nhà cung cấp này.")
@@ -219,7 +220,7 @@ object ApiCompatibleClient {
             }
             try {
                 val code = connection.responseCode
-                if (code in 200..299) "Kết nối API thành công."
+                if (code in 200..299) Result.success("Kết nối API thành công.")
                 else {
                     val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     val detail = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
@@ -228,6 +229,10 @@ object ApiCompatibleClient {
             } finally {
                 connection.disconnect()
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 
