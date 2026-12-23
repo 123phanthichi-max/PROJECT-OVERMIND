@@ -62,6 +62,46 @@ object ApiConfigStore {
     }
 }
 
+data class AgentModelRoute(
+    val providerId: String,
+    val model: String
+)
+
+object AgentRouteStore {
+    private const val PREFS = "overmind_agent_routes"
+    private val roles = listOf("commander", "researcher", "builder", "critic")
+
+    fun roles(): List<String> = roles
+
+    fun get(context: Context, role: String): AgentModelRoute {
+        require(role in roles) { "Unknown agent role." }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val provider = prefs.getString("${role}_provider", null)
+            ?: ApiConfigStore.providerId(context)
+        val fallback = ApiProviders.byId(provider).defaultModel.ifBlank { ApiConfigStore.model(context) }
+        val model = prefs.getString("${role}_model", null) ?: fallback
+        return AgentModelRoute(provider, model)
+    }
+
+    fun save(context: Context, role: String, providerId: String, model: String) {
+        require(role in roles) { "Unknown agent role." }
+        require(ApiProviders.all.any { it.id == providerId }) { "Unknown API provider." }
+        require(model.isNotBlank()) { "Model ID cannot be empty." }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("${role}_provider", providerId)
+            .putString("${role}_model", model.trim())
+            .apply()
+    }
+
+    fun reset(context: Context, role: String) {
+        require(role in roles) { "Unknown agent role." }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove("${role}_provider")
+            .remove("${role}_model")
+            .apply()
+    }
+}
+
 object ApiKeyVault {
     private const val PREFS = "overmind_secure_keys"
     private const val KEY_ALIAS = "overmind_api_key_aes_v1"
@@ -152,13 +192,15 @@ object ApiCompatibleClient {
     suspend fun chat(
         context: Context,
         history: List<Pair<String, String>>,
-        systemPrompt: String? = null
+        systemPrompt: String? = null,
+        route: AgentModelRoute? = null
     ): String = withContext(Dispatchers.IO) {
-        val providerId = ApiConfigStore.providerId(context)
+        val providerId = route?.providerId ?: ApiConfigStore.providerId(context)
         val key = ApiKeyVault.load(context, providerId)
-            ?: error("Chưa có API key. Hãy mở Cài đặt API để thêm khóa của nhà cung cấp.")
-        val baseUrl = ApiConfigStore.baseUrl(context).trimEnd('/')
-        val model = ApiConfigStore.model(context)
+            ?: error("Chưa có API key cho nhà cung cấp $providerId. Hãy thêm khóa trong Cài đặt API.")
+        val provider = ApiProviders.byId(providerId)
+        val baseUrl = (if (providerId == "custom") ApiConfigStore.baseUrl(context) else provider.defaultBaseUrl).trimEnd('/')
+        val model = route?.model ?: ApiConfigStore.model(context)
         require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
