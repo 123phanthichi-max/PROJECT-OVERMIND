@@ -136,12 +136,14 @@ object WebResearchTool {
     private val safeHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
-            .dns(Dns { hostname ->
-                val addresses = InetAddress.getAllByName(hostname).toList()
-                require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
-                    "Tên máy chủ phân giải tới địa chỉ IP riêng, nội bộ hoặc reserved."
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    val addresses = InetAddress.getAllByName(hostname).toList()
+                    require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
+                        "Tên máy chủ phân giải tới địa chỉ IP riêng, nội bộ hoặc reserved."
+                    }
+                    return addresses
                 }
-                addresses
             })
             .followRedirects(false)
             .followSslRedirects(false)
