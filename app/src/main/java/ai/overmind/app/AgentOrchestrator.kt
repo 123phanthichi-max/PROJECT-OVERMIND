@@ -77,7 +77,7 @@ object AgentOrchestrator {
                 )
             )
             return try {
-                val toolAwarePrompt = systemPrompt + "\\n\\n" + AgentToolRegistry.instructionsFor(routeRole)
+                val toolAwarePrompt = systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(routeRole)
                 val firstOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to userPrompt.take(14000)),
@@ -95,12 +95,12 @@ object AgentOrchestrator {
                         history = listOf(
                             "user" to userPrompt.take(10000),
                             "assistant" to firstOutput,
-                            "user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\\n${toolResult.auditLine()}\\n${toolResult.summary}\\n\\nHãy tiếp tục nhiệm vụ dựa trên kết quả này. Không yêu cầu thêm công cụ trong lượt này."
+                            "user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ dựa trên kết quả này. Không yêu cầu thêm công cụ trong lượt này."
                         ),
-                        systemPrompt = toolAwarePrompt + "\\nLƯỢT NÀY KHÔNG ĐƯỢC GỌI THÊM CÔNG CỤ. Hãy trả lời bằng kết quả và không xuất marker OVERMIND_TOOL.",
+                        systemPrompt = toolAwarePrompt + "\nLƯỢT NÀY KHÔNG ĐƯỢC GỌI THÊM CÔNG CỤ. Hãy trả lời bằng kết quả và không xuất marker OVERMIND_TOOL.",
                         route = route
                     ).take(10000)
-                    "${followUp}\\n\\n---\\nNHẬT KÝ CÔNG CỤ\\n${toolResult.auditLine()}\\n${toolResult.summary}"
+                    "${followUp}\n\n---\nNHẬT KÝ CÔNG CỤ\n${toolResult.auditLine()}\n${toolResult.summary}"
                 } else {
                     firstOutput
                 }
