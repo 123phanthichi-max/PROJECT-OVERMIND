@@ -51,6 +51,7 @@ object AgentOrchestrator {
     suspend fun runMission(
         context: Context,
         mission: String,
+        onMessage: (AgentBusMessage) -> Unit = {},
         onStageChanged: (AgentStage) -> Unit
     ): MissionOutcome {
         require(mission.isNotBlank()) { "Hãy nhập nhiệm vụ trước khi khởi chạy." }
@@ -60,6 +61,11 @@ object AgentOrchestrator {
         val configurationIssues = AgentRouteStore.validate(context)
         require(configurationIssues.isEmpty()) {
             "Cấu hình Agent chưa hoàn tất:\n" + configurationIssues.joinToString("\n")
+        }
+
+        fun publishBus(sender: String, recipient: String, content: String) {
+            val message = AgentMessageBus.publish(context, missionId, sender, recipient, content)
+            onMessage(message)
         }
 
         suspend fun runRole(
@@ -72,6 +78,7 @@ object AgentOrchestrator {
         ): String {
             val route = AgentRouteStore.get(context, routeRole)
             val providerLabel = ApiProviders.byId(route.providerId).label
+            publishBus(agent, "Swarm", "Đang suy nghĩ: $title · $providerLabel / ${route.model}")
             onStageChanged(
                 AgentStage(
                     id, agent, title, StageStatus.RUNNING,
@@ -122,6 +129,15 @@ object AgentOrchestrator {
                 }
 
                 finalAgentOutput.take(12000).also { output ->
+                    val nextAgent = when (id) {
+                        "commander_plan" -> "Researcher"
+                        "researcher" -> "Builder"
+                        "builder" -> "Critic"
+                        "critic" -> "Builder"
+                        "builder_revision" -> "Commander"
+                        else -> "Swarm"
+                    }
+                    publishBus(agent, nextAgent, output.take(3000))
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.COMPLETED, "Hoàn tất lượt xử lý.", output)
                     )
