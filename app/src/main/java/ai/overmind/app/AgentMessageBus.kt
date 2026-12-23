@@ -19,6 +19,7 @@ data class BoardTask(
     val missionId: String,
     val title: String,
     val assignee: String,
+    val source: String = "Commander plan",
     val approved: Boolean,
     val completed: Boolean,
     val createdAt: Long,
@@ -91,6 +92,7 @@ object AgentMessageBus {
                 missionId = missionId,
                 title = task.title.take(180),
                 assignee = task.assignee,
+                source = task.source,
                 approved = task.approved,
                 completed = false,
                 createdAt = System.currentTimeMillis()
@@ -120,6 +122,7 @@ object AgentMessageBus {
             missionId = missionId,
             title = title.trim(),
             assignee = assignee,
+            source = "User proposal",
             approved = false,
             completed = false,
             createdAt = System.currentTimeMillis()
@@ -275,6 +278,7 @@ object AgentMessageBus {
                             missionId = item.optString("missionId"),
                             title = item.optString("title"),
                             assignee = item.optString("assignee"),
+                            source = item.optString("source", "Commander plan"),
                             approved = item.optBoolean("approved"),
                             completed = item.optBoolean("completed"),
                             createdAt = item.optLong("createdAt"),
@@ -310,6 +314,7 @@ object AgentMessageBus {
                     .put("missionId", item.missionId)
                     .put("title", item.title)
                     .put("assignee", item.assignee)
+                    .put("source", item.source)
                     .put("approved", item.approved)
                     .put("completed", item.completed)
                     .put("createdAt", item.createdAt)
