@@ -4,6 +4,7 @@ import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 
 data class AgentStage(
     val id: String,
@@ -163,6 +164,8 @@ object AgentOrchestrator {
                         AgentStage(id, agent, title, StageStatus.COMPLETED, "Hoàn tất lượt xử lý.", output)
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 onStageChanged(
                     AgentStage(
