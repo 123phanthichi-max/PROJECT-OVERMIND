@@ -83,7 +83,7 @@ object MissionStore {
             )
         }
         val completed = JSONArray()
-        stored.completedTaskIds.forEach(completed::put)
+        stored.completedTaskIds.forEach { taskId -> completed.put(taskId) }
 
         return JSONObject()
             .put("missionId", result.missionId)
