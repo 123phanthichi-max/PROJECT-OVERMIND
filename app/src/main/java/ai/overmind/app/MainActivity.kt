@@ -13,6 +13,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -674,6 +676,11 @@ private fun SwarmScreen(
     val stages = remember { mutableStateListOf<AgentStage>() }
     var completedTaskIds by remember { mutableStateOf(setOf<String>()) }
     val missionHistory = remember { mutableStateListOf<StoredMission>() }
+    val busMessages = remember { mutableStateListOf<AgentBusMessage>() }
+    val boardTasks = remember { mutableStateListOf<BoardTask>() }
+    var newTaskTitle by remember { mutableStateOf("") }
+    var taskAssignee by remember { mutableStateOf("Builder") }
+    var assigneeMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         missionHistory.clear()
@@ -707,6 +714,13 @@ private fun SwarmScreen(
                         modifier = Modifier.fillMaxWidth().clickable {
                             outcome = stored.outcome
                             completedTaskIds = stored.completedTaskIds
+                            busMessages.clear()
+                            busMessages.addAll(AgentMessageBus.messages(context, stored.outcome.missionId).takeLast(60))
+                            boardTasks.clear()
+                            boardTasks.addAll(
+                                AgentMessageBus.ensureTasks(context, stored.outcome.missionId, stored.outcome.tasks)
+                                    .map { it.copy(completed = it.id in stored.completedTaskIds || it.completed) }
+                            )
                             onPromptChange(stored.outcome.mission)
                             errorMessage = ""
                             stages.clear()
@@ -784,14 +798,27 @@ private fun SwarmScreen(
                             outcome = null
                             completedTaskIds = emptySet()
                             stages.clear()
+                            busMessages.clear()
+                            boardTasks.clear()
                             scope.launch {
                                 try {
-                                    val completedOutcome = AgentOrchestrator.runMission(context, mission) { update ->
+                                    val completedOutcome = AgentOrchestrator.runMission(
+                                        context = context,
+                                        mission = mission,
+                                        onMessage = { message ->
+                                            busMessages.add(message)
+                                            while (busMessages.size > 80) busMessages.removeAt(0)
+                                        }
+                                    ) { update ->
                                         val index = stages.indexOfFirst { it.id == update.id }
                                         if (index >= 0) stages[index] = update else stages.add(update)
                                     }
                                     outcome = completedOutcome
                                     completedTaskIds = emptySet()
+                                    boardTasks.clear()
+                                    boardTasks.addAll(
+                                        AgentMessageBus.ensureTasks(context, completedOutcome.missionId, completedOutcome.tasks)
+                                    )
                                     MissionStore.save(context, completedOutcome, completedTaskIds)
                                     missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
                                     missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
@@ -887,45 +914,163 @@ private fun SwarmScreen(
             }
         }
 
+        if (busMessages.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("AGENT MESSAGE BUS", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${busMessages.size} EVENTS", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+                busMessages.takeLast(12).forEach { message ->
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 5 })
+                    ) {
+                        Surface(
+                            color = if (message.sender == "User") Color(0xFF292544) else Panel,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth().animateContentSize()
+                        ) {
+                            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(message.sender.uppercase(), color = if (message.sender == "User") Violet else Cyan, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.Rounded.ArrowForward, null, tint = Muted, modifier = Modifier.size(11.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(message.recipient.uppercase(), color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text(android.text.format.DateFormat.format("HH:mm:ss", message.createdAt).toString(), color = Muted, fontSize = 8.sp)
+                                }
+                                Text(message.content.take(360), color = White, fontSize = 10.sp, lineHeight = 15.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         outcome?.let { result ->
-            val tasks = result.tasks
-            val completedCount = tasks.count { it.id in completedTaskIds }
-            Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            val approvedTasks = boardTasks.filter { it.approved }
+            val pendingTasks = boardTasks.filterNot { it.approved }
+            val completedCount = approvedTasks.count { it.completed }
+            Surface(
+                color = Panel,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().animateContentSize()
+            ) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.ListAlt, null, tint = Cyan, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.AccountTree, null, tint = Cyan, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("TASK MANAGER", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text("DYNAMIC TASK BOARD", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("$completedCount / ${tasks.size}", color = if (completedCount == tasks.size) Green else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("$completedCount / ${approvedTasks.size}", color = if (completedCount == approvedTasks.size && approvedTasks.isNotEmpty()) Green else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(
-                        progress = if (tasks.isEmpty()) 0f else completedCount.toFloat() / tasks.size.toFloat(),
+                        progress = if (approvedTasks.isEmpty()) 0f else completedCount.toFloat() / approvedTasks.size.toFloat(),
                         modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
                         color = Green,
                         trackColor = Color(0xFF2A3549)
                     )
-                    tasks.forEach { task ->
+                    approvedTasks.forEach { task ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
-                                checked = task.id in completedTaskIds,
+                                checked = task.completed,
                                 onCheckedChange = { checked ->
+                                    val updated = AgentMessageBus.setCompleted(context, result.missionId, task.id, checked)
+                                    boardTasks.clear()
+                                    boardTasks.addAll(updated)
                                     completedTaskIds = if (checked) completedTaskIds + task.id else completedTaskIds - task.id
                                     MissionStore.updateTaskCompletion(context, result.missionId, completedTaskIds)
                                     val historyIndex = missionHistory.indexOfFirst { it.outcome.missionId == result.missionId }
-                                    if (historyIndex >= 0) {
-                                        missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = completedTaskIds)
-                                    }
+                                    if (historyIndex >= 0) missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = completedTaskIds)
                                 },
                                 colors = CheckboxDefaults.colors(checkedColor = Green, uncheckedColor = Muted, checkmarkColor = Ink)
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(task.title, color = if (task.id in completedTaskIds) Muted else White, fontSize = 11.sp, lineHeight = 16.sp)
+                                Text(task.title, color = if (task.completed) Muted else White, fontSize = 11.sp, lineHeight = 16.sp)
                                 Text("Assigned to ${task.assignee}", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
-                    Text("Tiến độ được lưu tự động trên thiết bị và sẽ được khôi phục khi mở lại ứng dụng.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                    if (pendingTasks.isNotEmpty()) {
+                        Text("CHỜ COMMANDER DUYỆT", color = Color(0xFFFFB86B), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                        pendingTasks.forEach { task ->
+                            Surface(color = Color(0xFF292438), shape = RoundedCornerShape(12.dp)) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(task.title, color = White, fontSize = 10.sp, lineHeight = 15.sp)
+                                        Text("Đề xuất · ${task.assignee}", color = Color(0xFFFFB86B), fontSize = 9.sp)
+                                    }
+                                    BouncyButton(
+                                        onClick = {
+                                            boardTasks.clear()
+                                            boardTasks.addAll(AgentMessageBus.approveTask(context, result.missionId, task.id))
+                                        },
+                                        modifier = Modifier.height(36.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Duyệt", fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newTaskTitle,
+                        onValueChange = { newTaskTitle = it.take(180) },
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        placeholder = { Text("Đề xuất nhiệm vụ mới...", color = Muted, fontSize = 11.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Violet,
+                            unfocusedBorderColor = Color(0xFF35425A),
+                            focusedTextColor = White,
+                            unfocusedTextColor = White,
+                            cursorColor = Cyan
+                        )
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box {
+                            OutlinedButton(
+                                onClick = { assigneeMenuExpanded = true },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text(taskAssignee, color = White, fontSize = 10.sp)
+                                Icon(Icons.Rounded.ExpandMore, null, tint = Muted, modifier = Modifier.size(14.dp))
+                            }
+                            DropdownMenu(expanded = assigneeMenuExpanded, onDismissRequest = { assigneeMenuExpanded = false }) {
+                                listOf("Commander", "Researcher", "Builder", "Critic").forEach { role ->
+                                    DropdownMenuItem(
+                                        text = { Text(role) },
+                                        onClick = { taskAssignee = role; assigneeMenuExpanded = false }
+                                    )
+                                }
+                            }
+                        }
+                        BouncyButton(
+                            onClick = {
+                                try {
+                                    val task = AgentMessageBus.proposeTask(context, result.missionId, newTaskTitle, taskAssignee)
+                                    boardTasks.add(task)
+                                    busMessages.addAll(AgentMessageBus.messages(context, result.missionId).takeLast(1))
+                                    newTaskTitle = ""
+                                } catch (error: Exception) {
+                                    errorMessage = error.message ?: "Không thể tạo task."
+                                }
+                            },
+                            enabled = newTaskTitle.isNotBlank(),
+                            modifier = Modifier.weight(1f).height(43.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.AddTask, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Đề xuất task", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text("Task mới ở trạng thái chờ duyệt. Commander phải phê duyệt trước khi task được tính vào tiến độ.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 }
             }
         }
