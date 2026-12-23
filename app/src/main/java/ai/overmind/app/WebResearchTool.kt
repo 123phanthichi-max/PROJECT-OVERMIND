@@ -28,7 +28,7 @@ object WebResearchTool {
             requestMethod = "GET"
             connectTimeout = 12000
             readTimeout = 15000
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Accept", "text/html")
         }
