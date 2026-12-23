@@ -373,7 +373,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                                 text = { Text(option.label) },
                                 onClick = {
                                     providerId = option.id
-                                    model = option.defaultModel
+                                    model = ApiConfigStore.modelFor(context, option.id)
                                     baseUrl = if (option.id == "custom") ApiConfigStore.customBaseUrl(context) else option.defaultBaseUrl
                                     apiKey = ""
                                     hasSavedKey = ApiKeyVault.hasKey(context, option.id)
@@ -803,7 +803,7 @@ private fun AgentRouteEditor(
                             onClick = {
                                 route = route.copy(
                                     providerId = option.id,
-                                    model = option.defaultModel.ifBlank { ApiConfigStore.model(context) }
+                                    model = ApiConfigStore.modelFor(context, option.id)
                                 )
                                 menuExpanded = false
                                 saved = false
