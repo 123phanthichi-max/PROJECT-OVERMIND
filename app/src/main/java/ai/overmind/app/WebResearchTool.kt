@@ -9,6 +9,8 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
+import java.net.URL
+import java.net.HttpURLConnection
 import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
 import java.net.URLDecoder
@@ -204,7 +206,7 @@ object WebResearchTool {
         require(uri.scheme.equals("https", true)) { "Chỉ cho phép URL HTTPS." }
         require(uri.rawUserInfo == null) { "URL chứa thông tin đăng nhập không được phép." }
         require(uri.port == -1 || uri.port == 443) { "Chỉ cho phép cổng HTTPS tiêu chuẩn." }
-        val host = uri.host?.lowercase()?.trimEnd('.')
+        val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.lowercase()?.trimEnd('.')
             ?: error("URL không có tên máy chủ hợp lệ.")
         require(!host.equals("localhost", true) && !host.endsWith(".localhost") &&
             !host.endsWith(".local") && !host.endsWith(".internal")) {
@@ -249,6 +251,8 @@ object WebResearchTool {
             // IANA special-purpose 2001::/23 plus documentation 2001:db8::/32.
             if (first == 0x20 && second == 0x01 &&
                 (bytes[2] <= 0x01 || bytes[2] == 0x0d && bytes[3] == 0xb8)) return false
+            // 6to4 embeds an IPv4 address and can tunnel to non-public targets.
+            if (first == 0x20 && second == 0x02) return false
             return true
         }
         return false
