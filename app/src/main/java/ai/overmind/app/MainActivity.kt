@@ -742,7 +742,7 @@ private fun SwarmScreen(
             ) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.TaskAlt, null, tint = Green, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Rounded.CheckCircle, null, tint = Green, modifier = Modifier.size(19.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("MISSION REPORT", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     }
