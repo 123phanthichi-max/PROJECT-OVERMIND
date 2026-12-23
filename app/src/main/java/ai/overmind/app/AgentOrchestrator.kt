@@ -77,12 +77,35 @@ object AgentOrchestrator {
                 )
             )
             return try {
-                ApiCompatibleClient.chat(
+                val toolAwarePrompt = systemPrompt + "\\n\\n" + AgentToolRegistry.instructionsFor(routeRole)
+                val firstOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to userPrompt.take(14000)),
-                    systemPrompt = systemPrompt,
+                    systemPrompt = toolAwarePrompt,
                     route = route
-                ).take(12000).also { output ->
+                ).take(12000)
+
+                val toolResult = AgentToolRegistry.executeRequested(context, routeRole, firstOutput)
+                val finalAgentOutput = if (toolResult != null) {
+                    onStageChanged(
+                        AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi ${toolResult.toolName} trong Workspace...")
+                    )
+                    val followUp = ApiCompatibleClient.chat(
+                        context = context,
+                        history = listOf(
+                            "user" to userPrompt.take(10000),
+                            "assistant" to firstOutput,
+                            "user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\\n${toolResult.auditLine()}\\n${toolResult.summary}\\n\\nHãy tiếp tục nhiệm vụ dựa trên kết quả này. Không yêu cầu thêm công cụ trong lượt này."
+                        ),
+                        systemPrompt = toolAwarePrompt + "\\nLƯỢT NÀY KHÔNG ĐƯỢC GỌI THÊM CÔNG CỤ. Hãy trả lời bằng kết quả và không xuất marker OVERMIND_TOOL.",
+                        route = route
+                    ).take(10000)
+                    "${followUp}\\n\\n---\\nNHẬT KÝ CÔNG CỤ\\n${toolResult.auditLine()}\\n${toolResult.summary}"
+                } else {
+                    firstOutput
+                }
+
+                finalAgentOutput.take(12000).also { output ->
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.COMPLETED, "Hoàn tất lượt xử lý.", output)
                     )
