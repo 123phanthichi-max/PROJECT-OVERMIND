@@ -3,6 +3,12 @@ package ai.overmind.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,10 +23,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,7 +107,7 @@ private fun OvermindApp() {
                     running = running,
                     onRun = { if (prompt.isNotBlank()) running = true }
                 )
-                Tab.Chat -> SimpleScreen(padding, "Command chat", "Your conversations with the Overmind coordinator.", Icons.Rounded.ChatBubbleOutline)
+                Tab.Chat -> ChatScreen(padding)
                 Tab.Swarm -> SwarmScreen(padding)
                 Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
                 Tab.Workspace -> SimpleScreen(padding, "Workspace", "Projects, files and agent-generated artifacts.", Icons.Rounded.FolderOpen)
@@ -327,3 +335,331 @@ private fun SimpleScreen(padding: PaddingValues, title: String, subtitle: String
         }
     }
 }
+
+
+private data class ChatMessage(
+    val id: Long,
+    val text: String,
+    val fromUser: Boolean,
+    val time: String
+)
+
+@Composable
+private fun ChatScreen(padding: PaddingValues) {
+    val messages = remember {
+        mutableStateListOf(
+            ChatMessage(
+                id = 1L,
+                text = "Xin chào! Tôi là Overmind, bộ điều phối của nhóm agent. Bạn có thể giao nhiệm vụ, đặt câu hỏi hoặc yêu cầu tôi chia nhỏ một dự án.\n\nHiện tại đây là bản dựng giao diện. Kết nối AI thật sẽ được thực hiện sau khi phần chat được hoàn thiện.",
+                fromUser = false,
+                time = "BÂY GIỜ"
+            )
+        )
+    }
+    var draft by remember { mutableStateOf("") }
+    var isTyping by remember { mutableStateOf(false) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(messages.size, isTyping) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(if (isTyping) messages.size else messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .imePadding()
+            .background(Ink)
+    ) {
+        ChatTopBar(onNewChat = {
+            messages.clear()
+            messages.add(
+                ChatMessage(
+                    id = System.currentTimeMillis(),
+                    text = "Cuộc trò chuyện mới đã sẵn sàng. Bạn muốn bắt đầu từ đâu?",
+                    fromUser = false,
+                    time = "BÂY GIỜ"
+                )
+            )
+            isTyping = false
+            draft = ""
+        })
+
+        HorizontalDivider(color = Color(0xFF202B3E), thickness = 1.dp)
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            items(messages.size, key = { messages[it].id }) { index ->
+                ChatMessageBubble(messages[index])
+            }
+            item(key = "typing_indicator") {
+                AnimatedVisibility(
+                    visible = isTyping,
+                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 })
+                ) {
+                    TypingIndicator()
+                }
+            }
+        }
+
+        ChatComposer(
+            value = draft,
+            onValueChange = { draft = it },
+            onSend = {
+                val message = draft.trim()
+                if (message.isNotEmpty() && !isTyping) {
+                    messages.add(
+                        ChatMessage(
+                            id = System.currentTimeMillis(),
+                            text = message,
+                            fromUser = true,
+                            time = "BÂY GIỜ"
+                        )
+                    )
+                    draft = ""
+                    isTyping = true
+                    scope.launch {
+                        kotlinx.coroutines.delay(850)
+                        messages.add(
+                            ChatMessage(
+                                id = System.currentTimeMillis() + 1,
+                                text = "Đã nhận yêu cầu. Đây hiện là bản giao diện thử nghiệm nên chưa gọi mô hình AI. Sau khi căn chỉnh xong, chúng ta sẽ nối khung chat này với backend và hệ thống agent.",
+                                fromUser = false,
+                                time = "BẢN XEM TRƯỚC"
+                            )
+                        )
+                        isTyping = false
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ChatTopBar(onNewChat: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(Violet, Color(0xFF5B7CFA)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Hub, null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Overmind", color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(Cyan, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text("Coordinator · UI preview", color = Muted, fontSize = 10.sp)
+            }
+        }
+        IconButton(onClick = onNewChat) {
+            Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = White)
+        }
+        IconButton(onClick = { }) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = Muted)
+        }
+    }
+}
+
+@Composable
+private fun ChatMessageBubble(message: ChatMessage) {
+    var appeared by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(message.id) { appeared = true }
+
+    AnimatedVisibility(
+        visible = appeared,
+        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 5 })
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = if (message.fromUser) Alignment.End else Alignment.Start
+        ) {
+            if (!message.fromUser) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 7.dp)
+                ) {
+                    Box(
+                        Modifier.size(23.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF292544)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(14.dp))
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Text("OVERMIND", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.width(7.dp))
+                    Text("·  ${message.time}", color = Color(0xFF65728A), fontSize = 8.sp)
+                }
+            }
+
+            Surface(
+                color = if (message.fromUser) Color(0xFF34305E) else Panel,
+                shape = RoundedCornerShape(
+                    topStart = 19.dp,
+                    topEnd = 19.dp,
+                    bottomStart = if (message.fromUser) 19.dp else 6.dp,
+                    bottomEnd = if (message.fromUser) 6.dp else 19.dp
+                ),
+                modifier = Modifier.widthIn(max = 310.dp)
+                    .then(if (message.fromUser) Modifier.border(1.dp, Color(0xFF514A86), RoundedCornerShape(19.dp)) else Modifier)
+            ) {
+                Text(
+                    message.text,
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                    color = White,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
+                )
+            }
+
+            if (message.fromUser) {
+                Text(
+                    message.time,
+                    color = Color(0xFF65728A),
+                    fontSize = 8.sp,
+                    modifier = Modifier.padding(top = 5.dp, end = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypingIndicator() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(23.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF292544)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(9.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(15.dp)) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(3) { index ->
+                    val alpha by animateFloatAsState(
+                        targetValue = if (index == 1) 1f else 0.45f,
+                        animationSpec = spring(),
+                        label = "typingDot"
+                    )
+                    Box(Modifier.size(6.dp).background(Cyan.copy(alpha = alpha), CircleShape))
+                }
+                Spacer(Modifier.width(3.dp))
+                Text("Overmind đang phản hồi", color = Muted, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSend: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val sendScale by animateFloatAsState(
+        targetValue = if (value.isNotBlank()) 1f else 0.92f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f),
+        label = "sendButtonScale"
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(Color(0xFF0C1320))
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 9.dp)
+    ) {
+        Surface(
+            color = Panel,
+            shape = RoundedCornerShape(23.dp),
+            modifier = Modifier.fillMaxWidth()
+                .border(
+                    width = if (focused) 1.3.dp else 1.dp,
+                    color = if (focused) Violet.copy(alpha = 0.85f) else Color(0xFF2A374D),
+                    shape = RoundedCornerShape(23.dp)
+                )
+                .animateContentSize()
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text("Nhắn tin cho Overmind...", color = Muted, fontSize = 13.sp)
+                    },
+                    minLines = 1,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(15.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = Cyan,
+                        focusedTextColor = White,
+                        unfocusedTextColor = White
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(color = Color(0xFF222D42), shape = CircleShape) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Psychology, null, tint = Violet, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Commander", color = Color(0xFFC7C1FF), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Rounded.ExpandMore, null, tint = Muted, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    androidx.compose.material3.FilledIconButton(
+                        onClick = onSend,
+                        enabled = value.isNotBlank(),
+                        modifier = Modifier.size(39.dp).graphicsLayerCompatScale(sendScale),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Violet,
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF30384A),
+                            disabledContentColor = Color(0xFF78849A)
+                        )
+                    ) {
+                        Icon(Icons.Rounded.ArrowUpward, contentDescription = "Send", modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+        }
+        Text(
+            "Overmind có thể mắc lỗi. Kiểm tra thông tin quan trọng.",
+            color = Color(0xFF59677F),
+            fontSize = 9.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+}
+
+private fun Modifier.graphicsLayerCompatScale(scale: Float): Modifier =
+    this.then(Modifier.graphicsLayer(scaleX = scale, scaleY = scale))
