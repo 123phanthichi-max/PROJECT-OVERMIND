@@ -213,11 +213,11 @@ private fun HomeScreen(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (running) "Mission queued (demo)" else "Launch mission", fontWeight = FontWeight.Bold)
+                        Text("Open mission control", fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
                         Icon(Icons.Rounded.ArrowForward, null)
                     }
-                    Text("Missions use the model configured in API settings. Each role is a separate API call.", color = Color(0xFF9DA9C1), fontSize = 10.sp)
+                    Text("Configure a separate provider and model for each agent in Mission Control.", color = Color(0xFF9DA9C1), fontSize = 10.sp)
                 }
             }
         }
@@ -237,7 +237,7 @@ private fun HomeScreen(
             SectionHeader("LIVE OVERVIEW", "All systems", Icons.Rounded.Insights)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("ACTIVE TASKS", "00", "No tasks running", Modifier.weight(1f))
-                MetricCard("AGENT ROLES", "04", "One API model, four roles", Modifier.weight(1f))
+                MetricCard("AGENT ROLES", "04", "Independent model routing", Modifier.weight(1f))
                 MetricCard("SUCCESS RATE", "—", "Awaiting data", Modifier.weight(1f))
             }
         }
