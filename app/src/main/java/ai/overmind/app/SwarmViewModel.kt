@@ -87,6 +87,10 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreMission(stored: StoredMission) {
+        if (running) {
+            errorMessage = "Hãy đợi mission hiện tại hoàn tất trước khi khôi phục mission khác."
+            return
+        }
         if (activeTaskCounts.keys.any { it != stored.outcome.missionId }) {
             errorMessage = "Hãy đợi agent hoàn tất task trước khi chuyển sang mission khác."
             return
