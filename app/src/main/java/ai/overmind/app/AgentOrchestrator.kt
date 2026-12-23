@@ -47,7 +47,7 @@ object AgentOrchestrator {
         val cleanMission = mission.trim().take(12000)
         val configurationIssues = AgentRouteStore.validate(context)
         require(configurationIssues.isEmpty()) {
-            "Cấu hình Agent chưa hoàn tất:\\n" + configurationIssues.joinToString("\\n")
+            "Cấu hình Agent chưa hoàn tất:\n" + configurationIssues.joinToString("\n")
         }
 
         suspend fun runRole(
