@@ -9,6 +9,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -577,6 +583,88 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
 }
 
 @Composable
+private fun SwarmVisualizer(active: Boolean, completed: Boolean) {
+    val transition = rememberInfiniteTransition(label = "swarm-pulse")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (active) 1150 else 2600),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse"
+    )
+    val status = when {
+        active -> "PARALLEL AGENTS ACTIVE"
+        completed -> "MISSION SYNCHRONIZED"
+        else -> "SWARM STANDBY"
+    }
+    val statusColor = when {
+        active -> Cyan
+        completed -> Green
+        else -> Violet
+    }
+
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF2B3650), RoundedCornerShape(22.dp))
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("LIVE AGENT NETWORK", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(statusColor))
+                Spacer(Modifier.width(6.dp))
+                Text(status, color = statusColor, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Canvas(Modifier.fillMaxWidth().height(142.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val nodes = listOf(
+                    Offset(size.width * 0.5f, size.height * 0.16f),
+                    Offset(size.width * 0.19f, size.height * 0.57f),
+                    Offset(size.width * 0.81f, size.height * 0.57f),
+                    Offset(size.width * 0.5f, size.height * 0.86f)
+                )
+                val accents = listOf(Violet, Cyan, Green, Color(0xFFFFB86B))
+                nodes.forEachIndexed { index, point ->
+                    drawLine(
+                        color = accents[index].copy(alpha = if (active) 0.72f else 0.38f),
+                        start = center,
+                        end = point,
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+                drawCircle(
+                    color = Violet.copy(alpha = 0.12f + phase * 0.12f),
+                    radius = 34.dp.toPx() + phase * 9.dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+                drawCircle(color = Color(0xFF242345), radius = 23.dp.toPx(), center = center)
+                drawCircle(color = Violet, radius = 7.dp.toPx(), center = center)
+                nodes.forEachIndexed { index, point ->
+                    drawCircle(
+                        color = accents[index].copy(alpha = 0.14f),
+                        radius = 18.dp.toPx() + phase * 3.dp.toPx(),
+                        center = point
+                    )
+                    drawCircle(color = accents[index], radius = 8.dp.toPx(), center = point)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("COMMAND", "RESEARCH", "BUILD", "REVIEW").forEachIndexed { index, label ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(listOf(Violet, Cyan, Green, Color(0xFFFFB86B))[index]))
+                        Text(label, color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SwarmScreen(
     padding: PaddingValues,
     missionDraft: String,
@@ -602,11 +690,12 @@ private fun SwarmScreen(
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("AGENT MEETING", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+            Text("OVERMIND / SWARM CORE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
             Text("Mission control", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-            Text("Các agent lập kế hoạch, phản biện, sửa đổi và thống nhất quyết định cuối.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("Điều phối song song, trao đổi kết quả và phản biện có kiểm soát.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
         }
 
+        SwarmVisualizer(active = running, completed = outcome != null)
 
         if (missionHistory.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -737,7 +826,7 @@ private fun SwarmScreen(
                     Text(if (running) "Đang điều phối..." else "Khởi chạy nhiệm vụ", fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    "Agent Meeting chạy 6 lượt API tuần tự, gồm một vòng Critic phản biện và Builder sửa đổi. Mỗi vai trò có thể dùng model riêng.",
+                    "Swarm stage: Researcher và Builder chạy song song sau kế hoạch; Critic đánh giá kết quả kết hợp; Builder sửa đổi; Commander tổng hợp. Giới hạn lượt gọi và quyền công cụ vẫn được giữ.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
@@ -1022,6 +1111,7 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
             val tools = buildList {
                 addAll(commonTools)
                 if (role == "builder") add(Triple("workspace.write", "Tạo tệp mới", "Builder chỉ được tạo tệp mới, không ghi đè tệp cũ."))
+                if (role == "builder") add(Triple("workspace.append", "Bổ sung vào tệp", "Builder được nối nội dung vào tệp đã có, không thay thế nội dung cũ."))
                 if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
                 if (role == "researcher") add(Triple("web.open", "Đọc trang nguồn", "Mở một trang HTTPS công khai và trích nội dung văn bản."))
             }
