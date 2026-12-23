@@ -119,7 +119,7 @@ private fun OvermindApp() {
                 Tab.Settings -> ApiSettingsScreen(padding)
                 Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it })
                 Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
-                Tab.Workspace -> SimpleScreen(padding, "Workspace", "Projects, files and agent-generated artifacts.", Icons.Rounded.FolderOpen)
+                Tab.Workspace -> WorkspaceScreen(padding)
             }
         }
     }
@@ -631,7 +631,7 @@ private fun SwarmScreen(
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(stored.outcome.mission, color = White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${android.text.format.DateFormat.format('dd/MM/yyyy · HH:mm', stored.createdAt)}  ·  ${stored.completedTaskIds.size}/${stored.outcome.tasks.size} tasks",
+                                    "${android.text.format.DateFormat.format("dd/MM/yyyy · HH:mm", stored.createdAt)}  ·  ${stored.completedTaskIds.size}/${stored.outcome.tasks.size} tasks",
                                     color = Muted,
                                     fontSize = 9.sp
                                 )
@@ -975,6 +975,91 @@ private fun stageLabel(stages: List<AgentStage>, id: String): String {
         StageStatus.RUNNING -> "Working"
         StageStatus.COMPLETED -> "Completed"
         StageStatus.FAILED -> "Failed"
+    }
+}
+
+@Composable
+private fun WorkspaceScreen(padding: PaddingValues) {
+    val context = LocalContext.current
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var selectedName by remember { mutableStateOf<String?>(null) }
+    var selectedContent by remember { mutableStateOf("") }
+    val workspace = remember { java.io.File(context.filesDir, "overmind_workspace") }
+    val files = remember(refreshKey) {
+        workspace.listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("WORKSPACE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Project files", color = White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("Tệp do Builder tạo bằng công cụ được cấp quyền.", color = Muted, fontSize = 11.sp)
+            }
+            IconButton(onClick = { refreshKey++ }) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh workspace", tint = Cyan)
+            }
+        }
+
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("${files.size} FILES", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Vùng lưu trữ riêng của ứng dụng. Agent không thể truy cập tùy tiện vào các thư mục khác trên điện thoại.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+
+        if (files.isEmpty()) {
+            Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.FolderOpen, null, tint = Violet, modifier = Modifier.size(34.dp))
+                    Spacer(Modifier.height(9.dp))
+                    Text("Workspace đang trống", color = White, fontWeight = FontWeight.SemiBold)
+                    Text("Khi Builder tạo tệp bằng workspace.write, tệp sẽ xuất hiện tại đây.", color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
+                }
+            }
+        } else {
+            files.forEach { file ->
+                Surface(
+                    color = Panel,
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        selectedName = file.name
+                        selectedContent = runCatching {
+                            if (file.length() <= 64 * 1024) file.readText(Charsets.UTF_8)
+                            else "Tệp quá lớn để xem trong ứng dụng (giới hạn 64 KB)."
+                        }.getOrElse { "Không thể đọc tệp: ${it.message}" }
+                    }
+                ) {
+                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Description, null, tint = Violet, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(file.name, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${file.length()} bytes", color = Muted, fontSize = 9.sp)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+                    }
+                }
+            }
+        }
+
+        if (selectedName != null) {
+            Surface(color = Panel2, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(selectedName ?: "", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { selectedName = null; selectedContent = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close file", tint = Muted)
+                        }
+                    }
+                    Text(selectedContent, color = White, fontSize = 11.sp, lineHeight = 17.sp)
+                }
+            }
+        }
     }
 }
 
