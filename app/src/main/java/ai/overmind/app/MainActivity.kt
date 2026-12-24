@@ -1669,7 +1669,7 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
                     visible = viewModel.chatBusy,
                     enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 })
                 ) {
-                    TypingIndicator()
+                    TypingIndicator(isMissionRunning = viewModel.running)
                 }
             }
         }
@@ -1900,7 +1900,7 @@ private fun ChatMessageBubble(message: UserChatMessage) {
 }
 
 @Composable
-private fun TypingIndicator() {
+private fun TypingIndicator(isMissionRunning: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(23.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF292544)),
@@ -1935,7 +1935,7 @@ private fun TypingIndicator() {
                     Box(Modifier.size(5.dp).background(Cyan.copy(alpha = alpha), CircleShape))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text("Overmind đang suy nghĩ", color = Muted, fontSize = 10.sp)
+                Text(if (isMissionRunning) "Đang điều phối đội agent…" else "Overmind đang suy nghĩ…", color = Muted, fontSize = 10.sp)
             }
         }
     }
