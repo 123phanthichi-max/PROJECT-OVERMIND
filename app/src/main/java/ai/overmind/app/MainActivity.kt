@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
@@ -84,8 +85,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @Composable
 private fun OvermindApp(swarmViewModel: SwarmViewModel) {
-    var selected by remember { mutableStateOf(Tab.Home) }
-    var prompt by remember { mutableStateOf("") }
+    var selected by rememberSaveable { mutableStateOf(Tab.Home) }
+    var prompt by rememberSaveable { mutableStateOf("") }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -123,22 +124,58 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                 }
             }
         ) { padding ->
-            when (selected) {
-                Tab.Home -> HomeScreen(
-                    padding = padding,
-                    prompt = prompt,
-                    onPromptChange = { prompt = it },
-                    running = false,
-                    onRun = { if (prompt.isNotBlank()) selected = Tab.Swarm },
-                    onSettingsClick = { selected = Tab.Settings }
-                )
-                Tab.Chat -> ChatScreen(padding, swarmViewModel)
-                Tab.Room -> AgentRoomScreen(padding, swarmViewModel)
-                Tab.Settings -> ApiSettingsScreen(padding)
-                Tab.Access -> PermissionCenterScreen(padding)
-                Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
-                Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
-                Tab.Workspace -> WorkspaceScreen(padding)
+            Box(Modifier.fillMaxSize()) {
+                // Keep every tab in the composition. Inactive tabs are measured at zero size,
+                // so their remember/scroll/form state survives navigation without receiving taps.
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Home) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) {
+                    HomeScreen(
+                        padding = padding,
+                        prompt = prompt,
+                        onPromptChange = { prompt = it },
+                        running = false,
+                        onRun = { if (prompt.isNotBlank()) selected = Tab.Swarm },
+                        onSettingsClick = { selected = Tab.Settings }
+                    )
+                }
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Chat) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) { ChatScreen(padding, swarmViewModel) }
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Room) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) { AgentRoomScreen(padding, swarmViewModel) }
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Settings) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) { ApiSettingsScreen(padding) }
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Access) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) { PermissionCenterScreen(padding) }
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Swarm) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) { SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel) }
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Terminal) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) { SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal) }
+                Box(
+                    Modifier.then(
+                        if (selected == Tab.Workspace) Modifier.fillMaxSize() else Modifier.size(0.dp)
+                    )
+                ) { WorkspaceScreen(padding) }
             }
         }
     }
