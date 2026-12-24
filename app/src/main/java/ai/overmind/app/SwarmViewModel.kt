@@ -228,15 +228,35 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     init {
         AgentMessageBus.recoverInterruptedTasks(appContext)
         missionHistory.addAll(MissionStore.loadAll(appContext))
-        missionHistory.firstOrNull()?.let { latest ->
-            outcome = latest.outcome
-            activeMissionName = latest.outcome.mission
-            completedTaskIds = latest.completedTaskIds
-            busMessages.addAll(AgentMessageBus.messages(appContext, latest.outcome.missionId).takeLast(80))
+        val latestBusMission = AgentMessageBus.latestMission(appContext)
+        val storedMission = latestBusMission?.let { (missionId, _) ->
+            missionHistory.firstOrNull { it.outcome.missionId == missionId }
+        } ?: if (latestBusMission == null) missionHistory.firstOrNull() else null
+
+        if (latestBusMission != null) {
+            val (missionId, missionName) = latestBusMission
+            outcome = storedMission?.outcome
+            activeMissionName = missionName
+            completedTaskIds = storedMission?.completedTaskIds ?: emptySet()
+            busMessages.addAll(AgentMessageBus.messages(appContext, missionId).takeLast(80))
             boardTasks.addAll(
-                AgentMessageBus.ensureTasks(appContext, latest.outcome.missionId, latest.outcome.tasks)
-                    .map { it.copy(completed = it.id in latest.completedTaskIds || it.completed) }
+                AgentMessageBus.ensureTasks(appContext, missionId, storedMission?.outcome?.tasks.orEmpty())
+                    .map { it.copy(completed = it.id in completedTaskIds || it.completed) }
             )
+            if (storedMission == null) {
+                errorMessage = "Đã khôi phục nhật ký của một mission chưa có báo cáo hoàn tất. Nhật ký vẫn được giữ trong Room; mission không tự chạy lại."
+            }
+        } else {
+            missionHistory.firstOrNull()?.let { latest ->
+                outcome = latest.outcome
+                activeMissionName = latest.outcome.mission
+                completedTaskIds = latest.completedTaskIds
+                busMessages.addAll(AgentMessageBus.messages(appContext, latest.outcome.missionId).takeLast(80))
+                boardTasks.addAll(
+                    AgentMessageBus.ensureTasks(appContext, latest.outcome.missionId, latest.outcome.tasks)
+                        .map { it.copy(completed = it.id in latest.completedTaskIds || it.completed) }
+                )
+            }
         }
         chatMessages.addAll(UserChatStore.load(appContext))
         if (chatMessages.isEmpty()) {
