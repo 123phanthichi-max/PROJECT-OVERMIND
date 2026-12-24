@@ -159,11 +159,21 @@ object AgentToolRegistry {
         return false
     }
 
-    fun removeToolRequestLines(modelOutput: String): String =
-        modelOutput.lineSequence()
-            .filterNot { it.trim().startsWith(MARKER) }
-            .joinToString("\n")
-            .trim()
+    fun removeToolRequestLines(modelOutput: String): String {
+        var insideCodeFence = false
+        return buildString {
+            for (rawLine in modelOutput.lineSequence()) {
+                val line = rawLine.trim()
+                if (line.startsWith("```")) {
+                    insideCodeFence = !insideCodeFence
+                    appendLine(rawLine)
+                    continue
+                }
+                if (!insideCodeFence && line.startsWith(MARKER)) continue
+                appendLine(rawLine)
+            }
+        }.trim()
+    }
 
     private fun workspace(context: Context): File {
         val root = File(context.filesDir, "overmind_workspace")
