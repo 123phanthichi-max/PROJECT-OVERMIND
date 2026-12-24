@@ -70,6 +70,10 @@ object AgentOrchestrator {
             onMessage(message)
         }
 
+        // Persist the mission identity before the first model request so an app
+        // restart can restore the exact in-progress mission, not a generic label.
+        publishBus("User", "Swarm", "Bắt đầu mission: $cleanMission")
+
         suspend fun runRole(
             id: String,
             agent: String,
