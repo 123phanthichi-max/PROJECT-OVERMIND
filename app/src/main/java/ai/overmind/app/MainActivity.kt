@@ -388,11 +388,11 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
     var showKey by rememberSaveable { mutableStateOf(false) }
     var hasSavedKey by rememberSaveable { mutableStateOf(ApiKeyVault.hasKey(context, initialProvider)) }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf("") }
     var statusGood by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val provider = ApiProviders.byId(providerId)
+    val visibleStatus = viewModel.apiTestMessage.ifBlank { status }
+    val visibleStatusGood = if (viewModel.apiTestMessage.isNotBlank()) viewModel.apiTestSuccess else statusGood
 
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -431,6 +431,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                             DropdownMenuItem(
                                 text = { Text(option.label) },
                                 onClick = {
+                                    viewModel.clearApiTestResult()
                                     providerId = option.id
                                     model = ApiConfigStore.modelFor(context, option.id)
                                     baseUrl = ApiConfigStore.baseUrlFor(context, option.id)
@@ -447,7 +448,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 Text("MODEL ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 OutlinedTextField(
                     value = model,
-                    onValueChange = { model = it },
+                    onValueChange = { model = it; viewModel.clearApiTestResult() },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("Ví dụ: gpt-4o-mini", color = Muted) },
@@ -461,7 +462,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 Text("API BASE URL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 OutlinedTextField(
                     value = baseUrl,
-                    onValueChange = { baseUrl = it },
+                    onValueChange = { baseUrl = it; viewModel.clearApiTestResult() },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("https://.../v1", color = Muted) },
@@ -481,7 +482,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 }
                 OutlinedTextField(
                     value = viewModel.apiKeyDraft,
-                    onValueChange = { viewModel.apiKeyDraft = it },
+                    onValueChange = { viewModel.apiKeyDraft = it; viewModel.clearApiTestResult() },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text(if (hasSavedKey) "Để trống để giữ key hiện tại" else "Dán API key tại đây", color = Muted) },
@@ -502,7 +503,9 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                     onClick = {
                         try {
                             ApiConfigStore.save(context, providerId, model, baseUrl)
-                            if (viewModel.apiKeyDraft.isNotBlank()) {
+                            viewModel.clearApiTestResult()
+                            viewModel.clearApiTestResult()
+                        if (viewModel.apiKeyDraft.isNotBlank()) {
                                 ApiKeyVault.save(context, providerId, viewModel.apiKeyDraft.trim())
                                 viewModel.apiKeyDraft = ""
                             }
@@ -540,34 +543,29 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                             status = "Nhập và lưu API key trước khi kiểm tra."
                             statusGood = false
                         } else {
-                            testing = true
-                            status = "Đang kiểm tra endpoint /models..."
-                            scope.launch {
-                                val result = ApiCompatibleClient.testConnection(context)
-                                testing = false
-                                statusGood = result.isSuccess
-                                status = result.fold({ it }, { it.message ?: "Không thể kết nối API." })
-                            }
+                            status = ""
+                            viewModel.testApiConnection()
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(46.dp),
-                    enabled = !testing,
+                    enabled = !viewModel.apiTesting,
                     shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
                 ) {
-                    if (testing) {
+                    if (viewModel.apiTesting) {
                         CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = Cyan)
                         Spacer(Modifier.width(8.dp))
                     } else {
                         Icon(Icons.Rounded.WifiTethering, null)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (testing) "Đang kiểm tra..." else "Kiểm tra kết nối")
+                    Text(if (viewModel.apiTesting) "Đang kiểm tra..." else "Kiểm tra kết nối")
                 }
 
                 if (hasSavedKey) {
                     TextButton(
                         onClick = {
+                            viewModel.clearApiTestResult()
                             ApiKeyVault.delete(context, providerId)
                             hasSavedKey = false
                             viewModel.apiKeyDraft = ""
@@ -581,8 +579,8 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                         Text("Xóa API key", color = Color(0xFFFF8B8B))
                     }
                 }
-                if (status.isNotBlank()) {
-                    Text(status, color = if (statusGood) Green else Color(0xFFFFA0A0), fontSize = 11.sp, lineHeight = 16.sp)
+                if (visibleStatus.isNotBlank()) {
+                    Text(visibleStatus, color = if (visibleStatusGood) Green else Color(0xFFFFA0A0), fontSize = 11.sp, lineHeight = 16.sp)
                 }
             }
         }
