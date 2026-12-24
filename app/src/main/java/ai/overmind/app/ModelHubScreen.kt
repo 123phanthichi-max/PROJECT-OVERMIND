@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,7 +108,13 @@ object ModelHubStore {
 @Composable
 fun ModelHubScreen(padding: PaddingValues) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    var clientId by remember { mutableStateOf(HuggingFaceAuth.configuredClientId(context)) }
+    var account by remember { mutableStateOf(HuggingFaceAuth.savedUsername(context).ifBlank { "" }) }
+    var login by remember { mutableStateOf<HuggingFaceDeviceLogin?>(null) }
+    var authBusy by remember { mutableStateOf(false) }
+    var authStatus by remember { mutableStateOf("Kết nối tài khoản Hugging Face để truy cập kho riêng tư và model gated.") }
     var query by remember { mutableStateOf("Qwen3") }
     var models by remember { mutableStateOf<List<HubModel>>(emptyList()) }
     var selected by remember { mutableStateOf(ModelHubStore.selected(context)) }
@@ -124,6 +131,92 @@ fun ModelHubScreen(padding: PaddingValues) {
                 Text("MODEL HUB", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                 Text("Chọn bộ não cho OVERMIND", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text("Tìm model GGUF từ Hugging Face Hub. Chọn model sẽ lưu cấu hình trong ứng dụng.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("HUGGING FACE ACCOUNT", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    if (account.isNotBlank()) {
+                        Text("Đã kết nối: @$account", fontWeight = FontWeight.SemiBold)
+                        OutlinedButton(
+                            onClick = {
+                                HuggingFaceAuth.disconnect(context)
+                                account = ""
+                                login = null
+                                authStatus = "Đã ngắt kết nối trên thiết bị."
+                            },
+                            enabled = !authBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Ngắt kết nối") }
+                    } else {
+                        OutlinedTextField(
+                            value = clientId,
+                            onValueChange = { clientId = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Public OAuth Client ID") },
+                            supportingText = { Text("Client ID công khai của ứng dụng OVERMIND, không phải mật khẩu hay token.") }
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                runCatching { HuggingFaceAuth.saveClientId(context, clientId) }
+                                    .onFailure { authStatus = it.message ?: "Client ID không hợp lệ." }
+                                    .onSuccess { authStatus = "Đã lưu Client ID trên thiết bị." }
+                            },
+                            enabled = clientId.isNotBlank() && !authBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Lưu Client ID") }
+                        Button(
+                            onClick = {
+                                authBusy = true
+                                authStatus = "Đang tạo phiên đăng nhập…"
+                                scope.launch {
+                                    runCatching {
+                                        HuggingFaceAuth.saveClientId(context, clientId)
+                                        HuggingFaceAuth.beginDeviceLogin()
+                                    }.onSuccess { pending ->
+                                        login = pending
+                                        authStatus = "Mở Hugging Face và nhập mã bên dưới để cấp quyền."
+                                        runCatching { uriHandler.openUri(pending.verificationUri) }
+                                        scope.launch {
+                                            runCatching { HuggingFaceAuth.awaitDeviceLogin(context, pending) }
+                                                .onSuccess {
+                                                    account = it.username
+                                                    login = null
+                                                    authStatus = "Đăng nhập thành công với @$account."
+                                                }
+                                                .onFailure {
+                                                    login = null
+                                                    authStatus = it.message ?: "Đăng nhập thất bại."
+                                                }
+                                            authBusy = false
+                                        }
+                                    }.onFailure {
+                                        authStatus = it.message ?: "Không thể bắt đầu đăng nhập."
+                                        authBusy = false
+                                    }
+                                }
+                            },
+                            enabled = clientId.isNotBlank() && !authBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (authBusy && login == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("Đăng nhập bằng Hugging Face")
+                        }
+                    }
+                    login?.let { pending ->
+                        Text("Mã xác nhận", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(pending.userCode, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        OutlinedButton(
+                            onClick = { uriHandler.openUri(pending.verificationUri) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Mở trang xác nhận") }
+                        Text("Đang chờ bạn cấp quyền…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(authStatus, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("OVERMIND chỉ yêu cầu quyền đọc kho model (read-repos, gated-repos) và hồ sơ cơ bản. Token được mã hóa bằng Android Keystore.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         item {
@@ -210,7 +303,7 @@ fun ModelHubScreen(padding: PaddingValues) {
         }
         item {
             Text(
-                "Giai đoạn hiện tại: tìm kiếm và lưu lựa chọn model. Tải GGUF, xác minh giấy phép/dung lượng và khởi chạy llama.cpp trên máy chủ sẽ được nối ở bước tiếp theo. Model riêng tư cần token Hugging Face do người dùng tự quản lý.",
+                "Tìm kiếm và chọn model GGUF. Đăng nhập HF dùng OAuth Device Flow; việc tải model và khởi chạy llama.cpp sẽ được nối ở bước tiếp theo.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
