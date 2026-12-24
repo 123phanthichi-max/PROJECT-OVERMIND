@@ -39,12 +39,15 @@ object ApiProviders {
 object ApiConfigStore {
     private const val PREFS = "overmind_api_config"
 
-    fun providerId(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("provider", "openai") ?: "openai"
+    fun providerId(context: Context): String {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("provider", "openai") ?: "openai"
+        return if (ApiProviders.all.any { it.id == stored }) stored else "openai"
+    }
 
     fun model(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val id = prefs.getString("provider", "openai") ?: "openai"
+        val id = providerId(context)
         return prefs.getString("model", ApiProviders.byId(id).defaultModel) ?: ApiProviders.byId(id).defaultModel
     }
 
@@ -164,9 +167,10 @@ object ApiKeyVault {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
     fun hasKey(context: Context, providerId: String): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("key_$providerId")
+        runCatching { load(context, providerId) != null }.getOrDefault(false)
 
     fun save(context: Context, providerId: String, apiKey: String) {
+        require(ApiProviders.all.any { it.id == providerId }) { "Unknown API provider." }
         require(apiKey.isNotBlank()) { "API key is empty." }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
