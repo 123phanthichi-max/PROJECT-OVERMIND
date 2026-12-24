@@ -273,6 +273,13 @@ private fun HomeScreen(
     val latestMission = viewModel.missionHistory.firstOrNull()
     val activeCount = viewModel.activeTaskRuns
     val missionCount = viewModel.missionHistory.size
+    val heroAtmosphere = rememberInfiniteTransition(label = "hero-atmosphere")
+    val heroGlow by heroAtmosphere.animateFloat(
+        initialValue = 0.28f,
+        targetValue = 0.72f,
+        animationSpec = infiniteRepeatable(tween(3200), RepeatMode.Reverse),
+        label = "hero-glow"
+    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
@@ -315,10 +322,28 @@ private fun HomeScreen(
         item {
             Box(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF29264F), Color(0xFF172B43), Color(0xFF12333A))))
-                    .border(1.dp, Color(0xFF45416F), RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF302A61), Color(0xFF172B49), Color(0xFF103B45))))
+                    .border(1.dp, Violet.copy(alpha = heroGlow), RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
+                Canvas(Modifier.matchParentSize()) {
+                    val glowCenter = Offset(size.width * 0.94f, size.height * 0.06f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Cyan.copy(alpha = heroGlow * 0.22f), Color.Transparent),
+                            center = glowCenter,
+                            radius = size.maxDimension * 0.72f
+                        ),
+                        radius = size.maxDimension * 0.72f,
+                        center = glowCenter
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.045f),
+                        radius = size.minDimension * 0.42f,
+                        center = Offset(size.width * 0.96f, size.height * 0.12f),
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = Cyan, modifier = Modifier.size(18.dp))
@@ -1758,9 +1783,11 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             ) {
                 items(messages, key = { it.id }) { message ->
                     Surface(
-                        color = if (message.sender == "Commander") Color(0xFF22213E) else Panel,
+                        color = if (message.sender == "Commander") Color(0xFF242344) else Panel,
                         shape = RoundedCornerShape(13.dp),
                         modifier = Modifier.fillMaxWidth()
+                            .border(1.dp, if (message.sender == "Commander") Violet.copy(alpha = 0.22f) else Color(0xFF34415B).copy(alpha = 0.55f), RoundedCornerShape(13.dp))
+                            .animateContentSize()
                     ) {
                         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
