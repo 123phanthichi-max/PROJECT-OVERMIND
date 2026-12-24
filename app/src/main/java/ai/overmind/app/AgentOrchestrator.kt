@@ -126,17 +126,17 @@ object AgentOrchestrator {
                     "user" to agentInput.take(10000),
                     "assistant" to firstOutput
                 )
-                for (toolStep in 0 until 2) {
+                for (toolStep in 0 until 8) {
                     val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
                     toolAudit += toolResult
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
-                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu tối đa một công cụ nữa.")
+                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu có thể yêu cầu thêm công cụ nếu cần, tối đa 8 lần gọi trong lượt agent.")
                     val nextPrompt = if (toolStep == 0) {
-                        toolAwarePrompt + "\nCó thể yêu cầu thêm tối đa một công cụ nếu cần; nếu không, hãy hoàn tất câu trả lời."
+                        toolAwarePrompt + "\nCó thể yêu cầu thêm công cụ nếu cần; giới hạn toàn lượt agent là 8 lần gọi."
                     } else {
-                        toolAwarePrompt + "\nĐã hết lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
+                        toolAwarePrompt + "\nĐã hết 8 lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
                     }
                     currentOutput = ApiCompatibleClient.chat(
                         context = context,
@@ -147,7 +147,7 @@ object AgentOrchestrator {
                     toolHistory.add("assistant" to currentOutput)
                 }
 
-                val toolLimitReached = toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)
+                val toolLimitReached = toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)
                 if (toolLimitReached) {
                     currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
                         AgentToolRegistry.removeToolRequestLines(currentOutput)
