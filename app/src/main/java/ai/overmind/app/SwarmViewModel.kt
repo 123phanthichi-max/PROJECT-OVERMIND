@@ -276,7 +276,10 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 MissionStore.save(appContext, completedOutcome, completedTaskIds)
                 missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
                 missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
-                while (missionHistory.size > 30) missionHistory.removeAt(missionHistory.lastIndex)
+                while (missionHistory.size > 30) {
+                    val expired = missionHistory.removeAt(missionHistory.lastIndex)
+                    AgentMessageBus.deleteMission(appContext, expired.outcome.missionId)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
