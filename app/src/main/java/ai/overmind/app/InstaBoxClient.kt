@@ -271,7 +271,7 @@ internal object InstaBoxClient {
 
     internal fun validateComputerUseTool(name: String): String {
         val safe = name.trim()
-        require(safe in setOf("get_desktop_state", "list_windows", "run_steps")) {
+        require(safe in setOf("list_windows", "run_steps")) {
             "Computer-use tool '$safe' chưa được cho phép."
         }
         return safe
@@ -466,14 +466,16 @@ internal object InstaBoxClient {
         try {
             val result = computerUseRequest(context, "tools/list")
             val tools = result.optJSONArray("tools") ?: JSONArray()
+            val allowed = setOf("list_windows", "run_steps")
+            val visible = (0 until tools.length()).mapNotNull { tools.optJSONObject(it) }
+                .filter { it.optString("name") in allowed }
             val summary = buildString {
-                append("Computer-use tools khả dụng: ")
-                append((0 until tools.length()).mapNotNull { tools.optJSONObject(it) }
-                    .joinToString("; ") { tool ->
-                        "${tool.optString("name")}: ${tool.optString("description").take(180)} schema=${tool.optJSONObject("inputSchema")?.toString()?.take(500).orEmpty()}"
-                    }.take(8000))
+                append("Computer-use tools được OVERMIND cho phép: ")
+                append(visible.joinToString("; ") { tool ->
+                    "${tool.optString("name")}: ${tool.optString("description").take(180)} schema=${tool.optJSONObject("inputSchema")?.toString()?.take(700).orEmpty()}"
+                }.take(8000))
             }
-            InstaBoxToolOutput(tools.length() > 0, summary)
+            InstaBoxToolOutput(visible.isNotEmpty(), summary)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -490,7 +492,7 @@ internal object InstaBoxClient {
             val tool = validateComputerUseTool(rawTool)
             val args = when (tool) {
                 "run_steps" -> validateRunSteps(rawArguments)
-                "get_desktop_state", "list_windows" -> JSONObject()
+                "list_windows" -> JSONObject()
                 else -> error("Computer-use tool bị chặn.")
             }
             val result = computerUseRequest(
