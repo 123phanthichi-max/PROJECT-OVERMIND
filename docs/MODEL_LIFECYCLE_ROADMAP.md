@@ -60,3 +60,14 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Requires a valid SHA-256 from repository LFS metadata before download. Checks the expected size when supplied, hashes the completed file, and only then moves it from staging to the completed directory.
 - Interrupted or failed downloads remain in staging. No partial file is marked installed, activated, or eligible for deletion.
 - The core is not yet connected to a Model Hub download button, background WorkManager job, or InstaBox upload workflow. End-to-end network download has not yet been exercised by CI.
+
+
+## Added: Model Hub Download Controls
+
+- The selected repository file carries its metadata (size and SHA-256) into the download action and persists that selection across app restarts.
+- The Model Hub exposes a download/resume action with byte progress and an explicit pause action.
+- Pause cancels the coroutine cooperatively; the verified downloader leaves the partial file in app-private staging so a later start can request the remaining byte range.
+- Switching to a different repository clears the old file selection and checksum metadata to prevent downloading a stale path from the previous repository.
+- Download is blocked when the selected file has no valid SHA-256. The completed state is shown only after checksum verification and file promotion.
+- The transfer remains app-local. It does not upload to InstaBox, activate a model, or delete old model files.
+- Network behavior and Compose interaction still require CI/device testing. This is not yet a background WorkManager task, so leaving the screen or process may interrupt the active transfer.
