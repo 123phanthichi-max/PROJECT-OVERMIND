@@ -71,6 +71,19 @@ object AgentMessageBus {
     fun messages(context: Context, missionId: String): List<AgentBusMessage> =
         readMissionMessages(context, missionId).sortedBy { it.createdAt }
 
+    fun latestMission(context: Context): Pair<String, String>? {
+        val directory = File(context.filesDir, "agent_bus_messages")
+        return directory.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.firstNotNullOfOrNull { file ->
+                val missionId = file.nameWithoutExtension
+                val firstMessage = runCatching { readMissionMessages(context, missionId).firstOrNull() }
+                    .getOrNull()
+                firstMessage?.let { missionId to it.mission }
+            }
+    }
+
     private fun messageFile(context: Context, missionId: String): File {
         require(missionId.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) { "Mission ID không hợp lệ." }
         return File(File(context.filesDir, "agent_bus_messages"), "$missionId.json")
