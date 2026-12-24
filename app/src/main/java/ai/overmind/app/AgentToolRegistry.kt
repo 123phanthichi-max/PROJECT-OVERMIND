@@ -22,8 +22,10 @@ object AgentToolRegistry {
     private const val MAX_FILE_BYTES = 64 * 1024
     private const val MAX_FILES = 50
     private val safeName = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+    private val validRoles = setOf("commander", "researcher", "builder", "critic")
 
     fun instructionsFor(context: Context, role: String): String {
+        require(role in validRoles) { "Unknown agent role; no tools are available." }
         val toolDefinitions = listOf(
             "workspace.list" to """{"name":"workspace.list","description":"List files in the private workspace","arguments":{}}""",
             "workspace.read" to """{"name":"workspace.read","description":"Read a workspace file","arguments":{"filename":"example.md"}}""",
@@ -89,6 +91,9 @@ object AgentToolRegistry {
     }
 
     suspend fun executeRequested(context: Context, role: String, modelOutput: String): AgentToolResult? {
+        if (role !in validRoles) {
+            return AgentToolResult("invalid_role", false, "Vai trò không nằm trong allowlist; mọi công cụ đều bị từ chối.")
+        }
         var insideCodeFence = false
         var requestLine: String? = null
         for (rawLine in modelOutput.lineSequence()) {
