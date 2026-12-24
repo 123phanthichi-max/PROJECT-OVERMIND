@@ -508,11 +508,14 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 boardTasks.clear()
                 boardTasks.addAll(AgentMessageBus.finishTask(appContext, task.missionId, task.id, result = result))
-                completedTaskIds = completedTaskIds + task.id
-                MissionStore.updateTaskCompletion(appContext, task.missionId, completedTaskIds)
+                val persistedIds = boardTasks.asSequence()
+                    .filter { it.approved && it.completed && !it.running }
+                    .mapTo(mutableSetOf()) { it.id }
+                if (outcome?.missionId == task.missionId) completedTaskIds = persistedIds
+                MissionStore.updateTaskCompletion(appContext, task.missionId, persistedIds)
                 val historyIndex = missionHistory.indexOfFirst { it.outcome.missionId == task.missionId }
                 if (historyIndex >= 0) {
-                    missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = completedTaskIds)
+                    missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = persistedIds)
                 }
             } catch (cancelled: CancellationException) {
                 boardTasks.clear()
