@@ -297,8 +297,12 @@ internal object InstaBoxClient {
                     "Chờ trình duyệt tối đa 5 giây mỗi bước."
                 }
                 "press_key" -> {
-                    val key = stepArgs.optString("key").lowercase()
-                    require(key !in setOf("alt+f4", "ctrl+w", "ctrl+shift+w", "ctrl+alt+delete", "super+q")) {
+                    val rawKey = stepArgs.opt("key")
+                    val key = if (rawKey is JSONArray) {
+                        (0 until rawKey.length()).joinToString("+") { rawKey.optString(it) }
+                    } else rawKey?.toString().orEmpty()
+                    val normalizedKey = key.lowercase().replace(" ", "").replace("control", "ctrl")
+                    require(normalizedKey !in setOf("alt+f4", "ctrl+w", "ctrl+shift+w", "ctrl+alt+delete", "super+q")) {
                         "Phím tắt đóng cửa sổ hoặc phiên làm việc bị chặn."
                     }
                 }
@@ -545,7 +549,7 @@ internal object InstaBoxClient {
                     .joinToString(" ") { it.optString("text") }
                     .take(700)
                 observations.add("T+${(System.currentTimeMillis() - (deadline - durationSeconds * 1000L)) / 1000}s: ${text.ifBlank { "Không có thông tin cửa sổ." }}")
-                if (observations.size >= 8) break
+                if (observations.size >= 12) break
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining > 0) delay(minOf(intervalSeconds * 1000L, remaining))
             }
