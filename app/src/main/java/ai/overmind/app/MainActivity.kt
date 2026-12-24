@@ -379,13 +379,12 @@ private fun ActivityRow(title: String, detail: String, time: String, accent: Col
 
 
 @Composable
-private fun ApiSettingsScreen(padding: PaddingValues) {
+private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
     val context = LocalContext.current
     val initialProvider = ApiConfigStore.providerId(context)
     var providerId by rememberSaveable { mutableStateOf(initialProvider) }
     var model by rememberSaveable { mutableStateOf(ApiConfigStore.model(context)) }
     var baseUrl by rememberSaveable { mutableStateOf(ApiConfigStore.baseUrlFor(context, initialProvider)) }
-    var apiKey by remember { mutableStateOf("") }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var hasSavedKey by rememberSaveable { mutableStateOf(ApiKeyVault.hasKey(context, initialProvider)) }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -435,7 +434,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                                     providerId = option.id
                                     model = ApiConfigStore.modelFor(context, option.id)
                                     baseUrl = ApiConfigStore.baseUrlFor(context, option.id)
-                                    apiKey = ""
+                                    viewModel.apiKeyDraft = ""
                                     hasSavedKey = ApiKeyVault.hasKey(context, option.id)
                                     status = ""
                                     menuExpanded = false
@@ -481,8 +480,8 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                     }
                 }
                 OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
+                    value = viewModel.apiKeyDraft,
+                    onValueChange = { viewModel.apiKeyDraft = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text(if (hasSavedKey) "Để trống để giữ key hiện tại" else "Dán API key tại đây", color = Muted) },
@@ -503,9 +502,9 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                     onClick = {
                         try {
                             ApiConfigStore.save(context, providerId, model, baseUrl)
-                            if (apiKey.isNotBlank()) {
-                                ApiKeyVault.save(context, providerId, apiKey.trim())
-                                apiKey = ""
+                            if (viewModel.apiKeyDraft.isNotBlank()) {
+                                ApiKeyVault.save(context, providerId, viewModel.apiKeyDraft.trim())
+                                viewModel.apiKeyDraft = ""
                             }
                             hasSavedKey = ApiKeyVault.hasKey(context, providerId)
                             status = "Đã lưu cấu hình an toàn trên thiết bị."
@@ -526,10 +525,10 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
 
                 OutlinedButton(
                     onClick = {
-                        if (apiKey.isNotBlank()) {
+                        if (viewModel.apiKeyDraft.isNotBlank()) {
                             try {
-                                ApiKeyVault.save(context, providerId, apiKey.trim())
-                                apiKey = ""
+                                ApiKeyVault.save(context, providerId, viewModel.apiKeyDraft.trim())
+                                viewModel.apiKeyDraft = ""
                                 hasSavedKey = true
                             } catch (error: Exception) {
                                 status = "Không thể lưu key: ${error.message ?: "lỗi"}"
@@ -571,7 +570,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                         onClick = {
                             ApiKeyVault.delete(context, providerId)
                             hasSavedKey = false
-                            apiKey = ""
+                            viewModel.apiKeyDraft = ""
                             status = "Đã xóa API key đã lưu trên thiết bị."
                             statusGood = true
                         },
