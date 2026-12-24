@@ -55,26 +55,35 @@ object ApiConfigStore {
         return stored ?: if (providerId == this.providerId(context)) model(context) else defaultModel
     }
 
-    fun baseUrl(context: Context): String {
+    fun baseUrlFor(context: Context, providerId: String): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val id = prefs.getString("provider", "openai") ?: "openai"
-        return prefs.getString("base_url", ApiProviders.byId(id).defaultBaseUrl) ?: ApiProviders.byId(id).defaultBaseUrl
+        val saved = prefs.getString("base_url_$providerId", null)
+        if (saved != null) return saved
+        if (providerId == this.providerId(context)) {
+            return prefs.getString("base_url", ApiProviders.byId(providerId).defaultBaseUrl)
+                ?: ApiProviders.byId(providerId).defaultBaseUrl
+        }
+        if (providerId == "custom") {
+            return prefs.getString("custom_base_url", "") ?: ""
+        }
+        return ApiProviders.byId(providerId).defaultBaseUrl
     }
 
-    fun customBaseUrl(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saved = prefs.getString("custom_base_url", null)
-        return saved ?: if (providerId(context) == "custom") baseUrl(context) else ""
-    }
+    fun baseUrl(context: Context): String = baseUrlFor(context, providerId(context))
+
+    fun customBaseUrl(context: Context): String = baseUrlFor(context, "custom")
 
     fun save(context: Context, providerId: String, model: String, baseUrl: String) {
+        require(ApiProviders.all.any { it.id == providerId }) { "Unknown API provider." }
+        val normalizedBaseUrl = baseUrl.trim().trimEnd('/')
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("provider", providerId)
             .putString("model", model.trim())
             .putString("model_$providerId", model.trim())
-            .putString("base_url", baseUrl.trim().trimEnd('/'))
+            .putString("base_url", normalizedBaseUrl)
+            .putString("base_url_$providerId", normalizedBaseUrl)
         if (providerId == "custom") {
-            editor.putString("custom_base_url", baseUrl.trim().trimEnd('/'))
+            editor.putString("custom_base_url", normalizedBaseUrl)
         }
         editor.apply()
     }
@@ -137,7 +146,7 @@ object AgentRouteStore {
             if (!ApiKeyVault.hasKey(context, route.providerId)) {
                 issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
             }
-            if (route.providerId == "custom" && !ApiConfigStore.customBaseUrl(context).startsWith("https://")) {
+            if (route.providerId == "custom" && !ApiConfigStore.baseUrlFor(context, route.providerId).startsWith("https://")) {
                 issues += "${labels[role]}: Custom endpoint cần HTTPS trong API Settings."
             }
             issues
@@ -217,6 +226,7 @@ object ApiCompatibleClient {
                 readTimeout = 12000
                 setRequestProperty("Authorization", "Bearer $key")
                 setRequestProperty("Accept", "application/json")
+                instanceFollowRedirects = false
             }
             try {
                 val code = connection.responseCode
@@ -240,21 +250,24 @@ object ApiCompatibleClient {
         context: Context,
         history: List<Pair<String, String>>,
         systemPrompt: String? = null,
-        route: AgentModelRoute? = null
+        route: AgentModelRoute? = null,
+        allowMemoryCommands: Boolean = false
     ): String = withContext(Dispatchers.IO) {
         val providerId = route?.providerId ?: ApiConfigStore.providerId(context)
         val key = ApiKeyVault.load(context, providerId)
             ?: error("Chưa có API key cho nhà cung cấp $providerId. Hãy thêm khóa trong Cài đặt API.")
         val provider = ApiProviders.byId(providerId)
-        val baseUrl = (if (providerId == "custom") ApiConfigStore.customBaseUrl(context) else provider.defaultBaseUrl).trimEnd('/')
+        val baseUrl = ApiConfigStore.baseUrlFor(context, providerId).trimEnd('/')
         val model = route?.model ?: ApiConfigStore.model(context)
         require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
         val latestUserText = history.lastOrNull { it.first == "user" }?.second.orEmpty()
-        val memoryCommandStatus = runCatching {
-            UserMemoryStore.applyExplicitCommand(context, latestUserText)
-        }.getOrElse { "Yêu cầu bộ nhớ bị từ chối: ${it.message ?: "nội dung không hợp lệ"}" }
+        val memoryCommandStatus = if (allowMemoryCommands) {
+            runCatching {
+                UserMemoryStore.applyExplicitCommand(context, latestUserText)
+            }.getOrElse { "Yêu cầu bộ nhớ bị từ chối: ${it.message ?: "nội dung không hợp lệ"}" }
+        } else null
         val effectiveSystemPrompt = buildString {
             append(AgentIdentityPrompt.compose(context, systemPrompt))
             if (memoryCommandStatus != null) {
@@ -283,6 +296,7 @@ object ApiCompatibleClient {
             setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
+            instanceFollowRedirects = false
         }
         try {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
