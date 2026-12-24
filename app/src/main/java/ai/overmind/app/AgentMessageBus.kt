@@ -191,14 +191,14 @@ object AgentMessageBus {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val current = readTasks(prefs.getString(KEY_TASKS, null))
         val target = current.firstOrNull { it.missionId == missionId && it.id == taskId }
-        if (target != null && !target.approved && !target.completed) {
+        if (target != null && !target.approved && !target.completed && !target.running) {
             val all = current.map { task ->
                 if (task.missionId == missionId && task.id == taskId) {
-                    task.copy(approved = true, running = true, error = "")
+                    task.copy(approved = true, running = true, result = "", error = "")
                 } else task
             }
             saveTasks(prefs, all)
-            publish(context, missionId, "Commander", target.assignee, "Commander đã duyệt và giao task: ${target.title}")
+            publish(context, missionId, "User", target.assignee, "Người dùng đã duyệt và giao task: ${target.title}")
             return all.filter { it.missionId == missionId }.sortedBy { it.createdAt }
         }
         return current.filter { it.missionId == missionId }.sortedBy { it.createdAt }
@@ -210,7 +210,7 @@ object AgentMessageBus {
         val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
             if (task.missionId == missionId && task.id == taskId &&
                 task.approved && !task.completed && !task.running) {
-                task.copy(running = true, error = "")
+                task.copy(running = true, result = "", error = "")
             } else task
         }
         saveTasks(prefs, all)
@@ -224,6 +224,7 @@ object AgentMessageBus {
             if (task.running) {
                 task.copy(
                     running = false,
+                    result = "",
                     error = "Ứng dụng đã đóng trước khi agent hoàn tất. Một thao tác Workspace có thể đã được áp dụng một phần; hãy kiểm tra tệp trước khi chạy lại."
                 )
             } else task
