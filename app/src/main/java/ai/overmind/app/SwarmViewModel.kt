@@ -196,10 +196,19 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     route = AgentRouteStore.get(appContext, "commander")
                 )
                 if (requestGeneration != chatGeneration) return@launch
+                val displayAnswer = if (AgentToolRegistry.hasToolRequest(answer)) {
+                    val safeText = AgentToolRegistry.removeToolRequestLines(answer)
+                    listOf(
+                        safeText,
+                        "Phòng chat người dùng không có quyền thực thi công cụ hoặc gọi agent khác; mọi yêu cầu công cụ trong câu trả lời này đã bị bỏ qua."
+                    ).filter { it.isNotBlank() }.joinToString("\n\n")
+                } else {
+                    answer
+                }
                 chatMessages.add(
                     UserChatMessage(
                         id = nextChatMessageId(),
-                        text = answer.take(12000),
+                        text = displayAnswer.take(12000),
                         fromUser = false,
                         time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
                     )
