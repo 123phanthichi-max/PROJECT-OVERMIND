@@ -414,7 +414,11 @@ object ApiCompatibleClient {
         val model = route.model
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
-        val effectiveSystemPrompt = AgentIdentityPrompt.compose(context, systemPrompt)
+        val memoryQuery = history.lastOrNull { (role, content) ->
+            role.equals("user", ignoreCase = true) &&
+                !content.startsWith("KẾT QUẢ CÔNG CỤ THỰC TẾ:")
+        }?.second?.takeLast(1800)
+        val effectiveSystemPrompt = AgentIdentityPrompt.compose(context, systemPrompt, memoryQuery)
         val messages = JSONArray()
         if (effectiveSystemPrompt.isNotBlank()) {
             messages.put(JSONObject().put("role", "system").put("content", effectiveSystemPrompt))
