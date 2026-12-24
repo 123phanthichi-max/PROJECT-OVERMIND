@@ -97,14 +97,32 @@ object UserMemoryStore {
         }
         val target = file(context)
         val temporary = File(context.filesDir, FILE_NAME + ".tmp")
+        val backup = File(context.filesDir, FILE_NAME + ".bak")
         temporary.writeText(array.toString(2), Charsets.UTF_8)
-        if (target.exists() && !target.delete()) {
-            temporary.delete()
-            error("Không thể cập nhật tệp bộ nhớ.")
-        }
-        if (!temporary.renameTo(target)) {
-            temporary.delete()
-            error("Không thể lưu tệp bộ nhớ.")
+        try {
+            if (target.isFile) {
+                java.nio.file.Files.copy(
+                    target.toPath(),
+                    backup.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 }
