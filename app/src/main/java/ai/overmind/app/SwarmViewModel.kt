@@ -247,7 +247,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         if (latestBusMission != null) {
             val (missionId, missionName) = latestBusMission
             outcome = storedMission?.outcome
-            activeMissionName = missionName
+            activeMissionName = storedMission?.outcome?.mission ?: missionName.ifBlank { "Mission chưa hoàn tất" }
             completedTaskIds = storedMission?.completedTaskIds ?: emptySet()
             busMessages.addAll(AgentMessageBus.messages(appContext, missionId).takeLast(80))
             boardTasks.addAll(
