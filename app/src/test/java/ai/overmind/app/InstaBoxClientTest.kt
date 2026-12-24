@@ -22,7 +22,7 @@ class InstaBoxClientTest {
         assertThrows(IllegalArgumentException::class.java) {
             InstaBoxClient.validateArgv(listOf("git", "push"))
         }
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(IllegalArgumentException::class.java) {
             InstaBoxClient.validateArgv(listOf("git", "remote", "add", "origin", "https://example.invalid/repo.git"))
         }
     }
