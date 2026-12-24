@@ -174,7 +174,8 @@ class ModelLifecycleTest {
 
     @Test fun inferenceRouterOnlyAllowsHttpsOrLoopbackHttp() {
         assertTrue(InferenceRouterPolicy.isAllowedBaseUrl("https://example.com/v1"))
-        assertTrue(InferenceRouterPolicy.isAllowedBaseUrl("http://127.0.0.1:8080/v1"))
+        assertTrue(InferenceRouterPolicy.isAllowedBaseUrl("http://localhost:8080/v1"))
+        assertFalse(InferenceRouterPolicy.isAllowedBaseUrl("http://127.0.0.1:8080/v1"))
         assertTrue(InferenceRouterPolicy.isAllowedBaseUrl("http://localhost:8080/v1"))
         assertFalse(InferenceRouterPolicy.isAllowedBaseUrl("http://example.com/v1"))
         assertFalse(InferenceRouterPolicy.isAllowedBaseUrl("https://user:pass@example.com/v1"))
@@ -192,7 +193,8 @@ class ModelLifecycleTest {
 
     @Test fun customInferenceEndpointCanUseNoKeyOrLoopbackHttp() {
         assertTrue(ApiCompatibleClient.isValidHttpsBaseUrl("https://example.com/v1"))
-        assertTrue(ApiCompatibleClient.isValidHttpsBaseUrl("http://127.0.0.1:8080/v1"))
+        assertTrue(ApiCompatibleClient.isValidHttpsBaseUrl("http://localhost:8080/v1"))
+        assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("http://127.0.0.1:8080/v1"))
         assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("http://example.com/v1"))
         assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("https://user:pass@example.com/v1"))
         assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("https://example.com/v1?token=x"))
