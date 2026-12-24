@@ -28,6 +28,11 @@ internal data class InstaBoxToolOutput(
     val summary: String
 )
 
+internal data class InstaBoxBrowserLink(
+    val url: String,
+    val expiresAt: String
+)
+
 object InstaBoxConfigStore {
     private const val PREFS = "overmind_instabox"
     private const val KEY_MACHINE = "machine_id"
@@ -337,21 +342,44 @@ internal object InstaBoxClient {
         val started = browserStart(context)
         if (!started.success) return started
         val script = """
-            import shutil, subprocess, sys
+            import os, shutil, subprocess, sys
+            os.environ["DISPLAY"] = ":1"
             url = sys.argv[1]
             candidates = ("chromium", "chromium-browser", "google-chrome")
             binary = next((shutil.which(name) for name in candidates if shutil.which(name)), None)
             if not binary:
                 raise SystemExit("Không tìm thấy Chromium/Chrome trong template InstaBox.")
             subprocess.Popen(
-                [binary, "--no-first-run", "--no-default-browser-check",
-                 "--password-store=basic", url],
+                [binary, "--no-first-run", "--no-default-browser-check", "--disable-sync",
+                 "--disable-extensions", "--password-store=basic",
+                 "--user-data-dir=/data/home/.overmind-browser-profile", url],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, start_new_session=True
             )
             print("Đã gửi yêu cầu mở URL trong trình duyệt cloud.")
         """.trimIndent()
         return runInternalPython(context, script, listOf(url))
+    }
+
+    suspend fun createBrowserViewLink(context: Context): Result<InstaBoxBrowserLink> = withContext(Dispatchers.IO) {
+        try {
+            val started = browserStart(context)
+            check(started.success) { started.summary }
+            val response = request(
+                context,
+                "POST",
+                "/v1/machines/${machineId(context)}/desktop/stream",
+                JSONObject().put("viewOnly", true).put("ttlSeconds", 600),
+                30
+            )
+            val url = response.optString("url")
+            require(url.startsWith("https://")) { "InstaBox không trả về liên kết desktop HTTPS hợp lệ." }
+            Result.success(InstaBoxBrowserLink(url, response.optString("expiresAt")))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
     private suspend fun computerUseRequest(
