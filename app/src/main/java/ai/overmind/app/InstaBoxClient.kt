@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -105,7 +106,7 @@ internal object InstaBoxClient {
         "pwd", "ls", "find", "cat", "head", "tail", "grep", "git",
         "python3", "python", "node", "npm", "gradle", "java",
         "cmake", "ninja", "make", "pytest", "pip", "pip3",
-        "uname", "df", "free", "du", "mkdir", "cp", "mv", "touch",
+        "uname", "df", "free", "du", "mkdir", "cp", "mv", "touch", "instabox-computer-use",
         "sed", "awk", "tar"
     )
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -195,16 +196,21 @@ internal object InstaBoxClient {
         context: Context,
         argv: List<String>,
         cwd: String = WORKSPACE_ROOT,
-        timeoutSeconds: Int = 60
+        timeoutSeconds: Int = 60,
+        stdin: String? = null
     ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
         try {
             val safeArgv = validateArgv(argv)
             val safeCwd = normalizeWorkspaceCwd(cwd)
             require(timeoutSeconds in 1..600) { "Timeout phải nằm trong khoảng 1-600 giây." }
+            require(stdin == null || (stdin.length <= 64 * 1024 && !stdin.contains('\u0000'))) {
+                "stdin vượt giới hạn 64 KiB hoặc chứa ký tự NUL."
+            }
             val body = JSONObject()
                 .put("argv", JSONArray(safeArgv))
                 .put("cwd", safeCwd)
                 .put("timeout", timeoutSeconds)
+            if (stdin != null) body.put("stdin", stdin)
             val response = request(
                 context,
                 "POST",
@@ -226,6 +232,266 @@ internal object InstaBoxClient {
                 if (stdout.isBlank() && stderr.isBlank()) append("\nKhông có output.")
             }
             InstaBoxToolOutput(exitCode == 0 && !timedOut && !truncated, output)
+        } catch (error: Exception) {
+            InstaBoxToolOutput(false, safeError(error))
+        }
+    }
+
+    internal fun validateBrowserUrl(raw: String): String {
+        val value = raw.trim()
+        require(value.length in 1..2048 && !value.contains('\u0000')) { "URL trình duyệt không hợp lệ." }
+        val uri = runCatching { java.net.URI(value) }.getOrElse { error("URL trình duyệt không hợp lệ.") }
+        val scheme = uri.scheme?.lowercase()
+        require(scheme == "http" || scheme == "https") { "Chỉ cho phép URL HTTP hoặc HTTPS." }
+        require(!uri.host.isNullOrBlank() && uri.rawUserInfo == null) {
+            "URL phải có hostname hợp lệ và không được nhúng thông tin đăng nhập."
+        }
+        val host = uri.host.lowercase().removeSuffix(".")
+        require(host != "localhost" && !host.endsWith(".localhost") && !host.endsWith(".local")) {
+            "Không cho phép truy cập localhost hoặc hostname nội bộ."
+        }
+        val ipv4 = host.split(".").mapNotNull { it.toIntOrNull() }
+        if (ipv4.size == 4) {
+            val a = ipv4[0]
+            val b = ipv4[1]
+            val privateOrLocal = a == 0 || a == 10 || a == 127 || a >= 224 ||
+                (a == 169 && b == 254) ||
+                (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168)
+            require(!privateOrLocal) { "Không cho phép truy cập địa chỉ IP riêng, loopback hoặc link-local." }
+        }
+        require(!host.startsWith("[") && !host.contains(":")) {
+            "Không cho phép địa chỉ IPv6 trực tiếp trong phiên bản này."
+        }
+        return uri.toASCIIString()
+    }
+
+    internal fun validateComputerUseTool(name: String): String {
+        val safe = name.trim()
+        require(safe in setOf("get_desktop_state", "list_windows", "run_steps")) {
+            "Computer-use tool '$safe' chưa được cho phép."
+        }
+        return safe
+    }
+
+    internal fun validateRunSteps(args: JSONObject): JSONObject {
+        val pid = args.optInt("pid", -1)
+        val windowId = args.optInt("window_id", -1)
+        require(pid > 0 && windowId > 0) { "run_steps cần pid và window_id hợp lệ từ lần quan sát gần nhất." }
+        val steps = args.optJSONArray("steps") ?: error("run_steps cần mảng steps.")
+        require(steps.length() in 1..12) { "Mỗi lượt chỉ được thực hiện 1-12 bước trình duyệt." }
+        val allowedSteps = setOf("click", "type_text", "press_key", "scroll", "move_mouse", "drag", "wait")
+        for (index in 0 until steps.length()) {
+            val step = steps.optJSONObject(index) ?: error("Bước trình duyệt không hợp lệ.")
+            val tool = step.optString("tool")
+            require(tool in allowedSteps) { "Browser step '$tool' chưa được cho phép." }
+            val stepArgs = step.optJSONObject("args") ?: JSONObject()
+            when (tool) {
+                "type_text" -> require(stepArgs.optString("text").length <= 2000) {
+                    "Mỗi lần nhập văn bản tối đa 2000 ký tự."
+                }
+                "wait" -> require(stepArgs.optInt("milliseconds", 0) in 0..5000) {
+                    "Chờ trình duyệt tối đa 5 giây mỗi bước."
+                }
+                "press_key" -> {
+                    val key = stepArgs.optString("key").lowercase()
+                    require(key !in setOf("alt+f4", "ctrl+w", "ctrl+shift+w", "ctrl+alt+delete", "super+q")) {
+                        "Phím tắt đóng cửa sổ hoặc phiên làm việc bị chặn."
+                    }
+                }
+            }
+        }
+        val safe = JSONObject(args.toString())
+        safe.put("observe", JSONObject().put("include_screenshot", false))
+        return safe
+    }
+
+    suspend fun browserStart(context: Context): InstaBoxToolOutput = withContext(Dispatchers.IO) {
+        try {
+            val path = "/v1/machines/${machineId(context)}/desktop"
+            var state = request(context, "POST", path, JSONObject()
+                .put("action", "start").put("width", 1280).put("height", 800), 90)
+            if (!state.optBoolean("installed", false)) {
+                if (!state.optBoolean("installing", false)) {
+                    state = request(context, "POST", path, JSONObject().put("action", "install"), 90)
+                }
+                val deadline = System.currentTimeMillis() + 120_000
+                while (!state.optBoolean("installed", false)) {
+                    if (state.optBoolean("failed", false)) {
+                        error("Không thể cài desktop InstaBox: ${state.optString("log").take(400)}")
+                    }
+                    if (System.currentTimeMillis() >= deadline) error("Cài desktop quá thời hạn 120 giây.")
+                    delay(2_000)
+                    state = request(context, "POST", path, JSONObject().put("action", "status"), 30)
+                }
+                state = request(context, "POST", path, JSONObject()
+                    .put("action", "start").put("width", 1280).put("height", 800), 90)
+            }
+            check(state.optBoolean("running", false)) { "Desktop đã cài nhưng chưa khởi động." }
+            InstaBoxToolOutput(true, "Desktop InstaBox đang chạy · 1280×800 · Chromium có thể được mở trong phiên này.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            InstaBoxToolOutput(false, safeError(error))
+        }
+    }
+
+    suspend fun browserOpen(context: Context, rawUrl: String): InstaBoxToolOutput {
+        val url = validateBrowserUrl(rawUrl)
+        val started = browserStart(context)
+        if (!started.success) return started
+        val script = """
+            import shutil, subprocess, sys
+            url = sys.argv[1]
+            candidates = ("chromium", "chromium-browser", "google-chrome")
+            binary = next((shutil.which(name) for name in candidates if shutil.which(name)), None)
+            if not binary:
+                raise SystemExit("Không tìm thấy Chromium/Chrome trong template InstaBox.")
+            subprocess.Popen(
+                [binary, "--no-first-run", "--no-default-browser-check",
+                 "--password-store=basic", url],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True
+            )
+            print("Đã gửi yêu cầu mở URL trong trình duyệt cloud.")
+        """.trimIndent()
+        return runInternalPython(context, script, listOf(url))
+    }
+
+    private suspend fun computerUseRequest(
+        context: Context,
+        method: String,
+        params: JSONObject? = null,
+        timeoutSeconds: Int = 90
+    ): JSONObject {
+        val messages = listOf(
+            JSONObject().put("jsonrpc", "2.0").put("id", 1).put("method", "initialize")
+                .put("params", JSONObject()
+                    .put("protocolVersion", "2025-06-18")
+                    .put("capabilities", JSONObject())
+                    .put("clientInfo", JSONObject().put("name", "overmind-android").put("version", "1"))),
+            JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized"),
+            JSONObject().put("jsonrpc", "2.0").put("id", 2).put("method", method).apply {
+                if (params != null) put("params", params)
+            }
+        )
+        val stdin = messages.joinToString("\n") { it.toString() } + "\n"
+        val execution = execute(
+            context,
+            listOf("instabox-computer-use", "mcp"),
+            WORKSPACE_ROOT,
+            timeoutSeconds,
+            stdin
+        )
+        if (!execution.success) error(execution.summary.takeLast(800))
+        val stdout = execution.summary.substringAfter("STDOUT:\n", "")
+        val response = stdout.lineSequence().mapNotNull { line ->
+            runCatching { JSONObject(line) }.getOrNull()
+        }.firstOrNull { it.optInt("id", -1) == 2 }
+            ?: error("Computer-use server không trả lời JSON-RPC hợp lệ.")
+        val error = response.optJSONObject("error")
+        if (error != null) error("Computer-use: ${error.optString("message").take(500)}")
+        return response.optJSONObject("result") ?: error("Computer-use không có result.")
+    }
+
+    suspend fun browserTools(context: Context): InstaBoxToolOutput = withContext(Dispatchers.IO) {
+        try {
+            val result = computerUseRequest(context, "tools/list")
+            val tools = result.optJSONArray("tools") ?: JSONArray()
+            val summary = buildString {
+                append("Computer-use tools khả dụng: ")
+                append((0 until tools.length()).mapNotNull { tools.optJSONObject(it) }
+                    .joinToString("; ") { tool ->
+                        "${tool.optString("name")}: ${tool.optString("description").take(180)}"
+                    }.take(6000))
+            }
+            InstaBoxToolOutput(tools.length() > 0, summary)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            InstaBoxToolOutput(false, safeError(error))
+        }
+    }
+
+    suspend fun browserCall(
+        context: Context,
+        rawTool: String,
+        rawArguments: JSONObject
+    ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
+        try {
+            val tool = validateComputerUseTool(rawTool)
+            val args = when (tool) {
+                "run_steps" -> validateRunSteps(rawArguments)
+                "get_desktop_state", "list_windows" -> JSONObject()
+                else -> error("Computer-use tool bị chặn.")
+            }
+            val result = computerUseRequest(
+                context, "tools/call",
+                JSONObject().put("name", tool).put("arguments", args),
+                120
+            )
+            val content = result.optJSONArray("content") ?: JSONArray()
+            val textParts = mutableListOf<String>()
+            var imageCount = 0
+            for (index in 0 until content.length()) {
+                val item = content.optJSONObject(index) ?: continue
+                when (item.optString("type")) {
+                    "text" -> textParts.add(item.optString("text").take(8000))
+                    "image" -> imageCount++
+                }
+            }
+            val summary = buildString {
+                append(textParts.joinToString("\n").take(16_000))
+                if (imageCount > 0) append("\n[Desktop trả về ${imageCount} ảnh; bản xem trực tiếp có thể mở trong dashboard InstaBox.]")
+            }.ifBlank { "Browser action đã chạy nhưng không có văn bản đầu ra." }
+            InstaBoxToolOutput(!result.optBoolean("isError", false), summary)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            InstaBoxToolOutput(false, safeError(error))
+        }
+    }
+
+    suspend fun browserWatch(
+        context: Context,
+        durationSeconds: Int,
+        intervalSeconds: Int
+    ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
+        try {
+            require(durationSeconds in 15..180) { "Watch Loop chỉ chạy 15-180 giây mỗi lượt." }
+            require(intervalSeconds in 15..60 && intervalSeconds <= durationSeconds) {
+                "Khoảng theo dõi phải từ 15-60 giây và không vượt thời lượng."
+            }
+            val machine = getMachine(context)
+            if (machine.optString("state") != "running") {
+                return@withContext InstaBoxToolOutput(false, "VM không ở trạng thái running. Watch Loop không tự đánh thức VM.")
+            }
+            val observations = mutableListOf<String>()
+            val deadline = System.currentTimeMillis() + durationSeconds * 1000L
+            while (System.currentTimeMillis() < deadline) {
+                val current = getMachine(context)
+                if (current.optString("state") != "running") {
+                    observations.add("Dừng theo dõi: VM đã rời trạng thái running.")
+                    break
+                }
+                val result = computerUseRequest(
+                    context, "tools/call",
+                    JSONObject().put("name", "get_desktop_state").put("arguments", JSONObject()),
+                    60
+                )
+                val content = result.optJSONArray("content") ?: JSONArray()
+                val text = (0 until content.length()).mapNotNull { content.optJSONObject(it) }
+                    .filter { it.optString("type") == "text" }
+                    .joinToString(" ") { it.optString("text") }
+                    .take(700)
+                observations.add("T+${(System.currentTimeMillis() - (deadline - durationSeconds * 1000L)) / 1000}s: ${text.ifBlank { "Không có thông tin cửa sổ." }}")
+                if (observations.size >= 8) break
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining > 0) delay(minOf(intervalSeconds * 1000L, remaining))
+            }
+            InstaBoxToolOutput(true, "Browser Watch Loop đã kết thúc. ${observations.size} quan sát.\n" + observations.joinToString("\n"))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             InstaBoxToolOutput(false, safeError(error))
         }
