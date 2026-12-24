@@ -1,0 +1,31 @@
+# Model Lifecycle & Inference Roadmap
+
+This document records the implementation boundary for the Model Hub expansion.
+
+## Implemented in this slice
+- Platform-independent model metadata for source-format and llama.cpp/GGUF artifacts.
+- Explicit quantization choices: Q4_K_M, Q5_K_M, Q8_0, or no quantization.
+- Lifecycle states and promotion gates requiring checksum verification and a smoke test.
+- Safe deletion policy: a retired model is not eligible while pinned or used by agents; a replacement must be verified and active.
+- Benchmark records and deterministic task-profile ranking based on measured quality, latency, throughput, and RAM. Popularity is not treated as reasoning quality.
+- Resumable chunk manifest primitives and a rule that local chunks are retained until remote upload acknowledgement and checksum verification.
+
+## Not implemented yet
+- Hugging Face write-scope OAuth. Existing app OAuth is read-only; do not silently broaden scopes.
+- Actual InstaBox download/upload worker, resumable remote uploads, or Hugging Face repository mutation.
+- GGUF conversion. Selecting llama.cpp means selecting a compatible GGUF artifact; conversion must run only on a suitable machine and only where the model licence permits it.
+- Android/remote llama.cpp runtime, model serving, and OpenAI-compatible endpoint registration.
+- UI wiring for benchmark runs, lifecycle management, and transfer progress.
+
+## Safety invariants
+1. Never delete a source model before the replacement is downloaded, checksum-verified, smoke-tested, and marked active.
+2. Never delete a pinned model or one with active agent references.
+3. Never delete remote Hugging Face files automatically until the app can verify ownership, repository identity, revision, and actual storage reclamation behavior.
+4. Treat model cards, metadata, tokenizer files, templates, and licences as part of the artifact review. A GGUF weight file alone may not be a runnable model.
+5. Do not equate parameter count, downloads, or likes with reasoning ability.
+6. Keep transfer chunks idempotent and resume from the first unacknowledged chunk.
+
+## Intended architecture
+OVERMIND Model Hub -> Model Lifecycle Manager -> InstaBox transfer worker -> Hugging Face model repository.
+Inference is separate: OVERMIND -> Inference Router -> llama.cpp server or another compatible backend.
+Hugging Face is storage/discovery, not an inference runtime.
