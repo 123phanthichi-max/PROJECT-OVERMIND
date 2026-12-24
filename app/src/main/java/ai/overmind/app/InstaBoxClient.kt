@@ -18,6 +18,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.file.Paths
 import java.security.KeyStore
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -308,8 +309,37 @@ internal object InstaBoxClient {
         return safe
     }
 
+    private suspend fun ensureMachineRunning(context: Context) {
+        val deadline = System.currentTimeMillis() + 120_000
+        var machine = getMachine(context)
+        var wakeRequested = false
+        while (true) {
+            when (val state = machine.optString("state")) {
+                "running" -> return
+                "suspended" -> {
+                    if (!wakeRequested) {
+                        request(context, "POST", "/v1/machines/${machineId(context)}/resume", JSONObject(), 90)
+                        wakeRequested = true
+                    }
+                }
+                "stopped" -> {
+                    if (!wakeRequested) {
+                        request(context, "POST", "/v1/machines/${machineId(context)}/start", JSONObject(), 90)
+                        wakeRequested = true
+                    }
+                }
+                "starting", "resuming", "suspending", "stopping", "creating" -> Unit
+                else -> error("Không thể mở browser khi InstaBox machine ở trạng thái '$state'.")
+            }
+            if (System.currentTimeMillis() >= deadline) error("VM không trở lại trạng thái running trong 120 giây.")
+            delay(2_000)
+            machine = getMachine(context)
+        }
+    }
+
     suspend fun browserStart(context: Context): InstaBoxToolOutput = withContext(Dispatchers.IO) {
         try {
+            ensureMachineRunning(context)
             val path = "/v1/machines/${machineId(context)}/desktop"
             var state = request(context, "POST", path, JSONObject()
                 .put("action", "start").put("width", 1280).put("height", 800), 90)
@@ -810,6 +840,9 @@ internal object InstaBoxClient {
             .url(API_BASE + path)
             .header("X-API-Key", apiKey)
             .header("Accept", "application/json")
+        if (method == "POST" && !path.endsWith("/exec")) {
+            builder.header("Idempotency-Key", UUID.randomUUID().toString())
+        }
         when (method) {
             "GET" -> builder.get()
             "POST" -> builder.post(requestBody ?: "{}".toRequestBody(jsonMediaType))
