@@ -29,3 +29,13 @@ This document records the implementation boundary for the Model Hub expansion.
 OVERMIND Model Hub -> Model Lifecycle Manager -> InstaBox transfer worker -> Hugging Face model repository.
 Inference is separate: OVERMIND -> Inference Router -> llama.cpp server or another compatible backend.
 Hugging Face is storage/discovery, not an inference runtime.
+
+
+## Added in this branch: install profile and runtime readiness gates
+
+- Model Hub persists the requested engine format: llama.cpp GGUF or original source format.
+- llama.cpp mode filters Hugging Face search results to GGUF and exposes Q4_K_M, Q5_K_M, and Q8_0 as requested quantization profiles.
+- Original-source mode removes the GGUF-only filter and explicitly warns that source-format artifacts are not currently runnable in the app.
+- Changing quantization is only a selection preference. It does not convert an artifact or claim that a matching file exists.
+- Runtime activation policy requires a verified artifact, a measured benchmark, and a RAM safety margin. It refuses activation when benchmark data is missing or memory headroom is insufficient.
+- These gates are pure policy code and UI preferences; they do not yet download artifacts, convert files, or launch llama.cpp.
