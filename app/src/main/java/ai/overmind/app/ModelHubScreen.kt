@@ -208,6 +208,49 @@ object ModelHubStore {
     }
 }
 
+
+@Composable
+private fun ModelLibraryPanel(context: Context) {
+    var entries by remember { mutableStateOf(ModelLibraryStore.list(context)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("MODEL LIBRARY", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("${entries.size} model đã xác minh", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = { entries = ModelLibraryStore.list(context) }) { Text("Làm mới") }
+        }
+        if (entries.isEmpty()) {
+            Text("Chưa có model hoàn tất. Model chỉ xuất hiện ở đây sau khi tải xong và SHA-256 được xác minh.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            entries.forEach { entry ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(entry.repoId, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(entry.filename, fontSize = 11.sp)
+                        Text(
+                            "${String.format(java.util.Locale.US, "%.2f", entry.sizeBytes / 1_000_000_000.0)} GB · ${entry.quantization.name} · SHA-256 OK",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (entry.isPinned) "Đã ghim, bảo vệ khỏi thao tác dọn dẹp" else "Có thể ghim để bảo vệ", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            OutlinedButton(onClick = {
+                                ModelLibraryStore.setPinned(context, entry.relativePath, !entry.isPinned)
+                                entries = ModelLibraryStore.list(context)
+                            }) { Text(if (entry.isPinned) "Bỏ ghim" else "Ghim") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ModelHubScreen(padding: PaddingValues) {
     val context = LocalContext.current
@@ -249,6 +292,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                 Text("Tìm model trên Hugging Face Hub. Chọn model sẽ lưu cấu hình trong ứng dụng.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
+        item { ModelLibraryPanel(context) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
