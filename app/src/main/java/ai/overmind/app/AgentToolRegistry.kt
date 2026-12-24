@@ -146,8 +146,24 @@ object AgentToolRegistry {
         }
     }
 
-    fun hasToolRequest(modelOutput: String): Boolean =
-        modelOutput.lineSequence().any { it.trim().startsWith(MARKER) }
+    fun hasToolRequest(modelOutput: String): Boolean {
+        var insideCodeFence = false
+        for (rawLine in modelOutput.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.startsWith("```")) {
+                insideCodeFence = !insideCodeFence
+                continue
+            }
+            if (!insideCodeFence && line.startsWith(MARKER)) return true
+        }
+        return false
+    }
+
+    fun removeToolRequestLines(modelOutput: String): String =
+        modelOutput.lineSequence()
+            .filterNot { it.trim().startsWith(MARKER) }
+            .joinToString("\n")
+            .trim()
 
     private fun workspace(context: Context): File {
         val root = File(context.filesDir, "overmind_workspace")
