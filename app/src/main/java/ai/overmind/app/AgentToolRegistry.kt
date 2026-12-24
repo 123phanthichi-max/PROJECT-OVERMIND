@@ -48,6 +48,19 @@ object AgentToolRegistry {
             "workspace.merge_files" to """{"name":"workspace.merge_files","description":"Merge two workspace text files into a new file without overwriting","arguments":{"first":"part1.md","second":"part2.md","destination":"combined.md"}}""",
             "workspace.split_file" to """{"name":"workspace.split_file","description":"Split a text file at a one-based line into two new files","arguments":{"filename":"long.md","line":20,"first_output":"part1.md","second_output":"part2.md"}}""",
             "workspace.create_template" to """{"name":"workspace.create_template","description":"Create a new Markdown project document from a named template","arguments":{"filename":"plan.md","template":"project_plan","title":"Project title"}}""",
+            "workspace.heading_outline" to """{"name":"workspace.heading_outline","description":"List Markdown headings with levels","arguments":{"filename":"notes.md"}}""",
+            "workspace.extract_links" to """{"name":"workspace.extract_links","description":"Extract unique HTTP and HTTPS links","arguments":{"filename":"notes.md"}}""",
+            "workspace.extract_code" to """{"name":"workspace.extract_code","description":"Extract fenced code blocks into a new file","arguments":{"filename":"notes.md","destination":"code.txt"}}""",
+            "workspace.word_frequency" to """{"name":"workspace.word_frequency","description":"Count frequent words in a text file","arguments":{"filename":"notes.md"}}""",
+            "workspace.sort_lines" to """{"name":"workspace.sort_lines","description":"Sort lines alphabetically","arguments":{"filename":"notes.md"}}""",
+            "workspace.unique_lines" to """{"name":"workspace.unique_lines","description":"Remove duplicate lines while preserving first occurrence","arguments":{"filename":"notes.md"}}""",
+            "workspace.reverse_lines" to """{"name":"workspace.reverse_lines","description":"Reverse line order","arguments":{"filename":"notes.md"}}""",
+            "workspace.prefix_lines" to """{"name":"workspace.prefix_lines","description":"Add a prefix to every line","arguments":{"filename":"notes.md","prefix":"- "}}""",
+            "workspace.suffix_lines" to """{"name":"workspace.suffix_lines","description":"Add a suffix to every line","arguments":{"filename":"notes.md","suffix":" #"}}""",
+            "workspace.filter_lines" to """{"name":"workspace.filter_lines","description":"Keep only lines containing a query","arguments":{"filename":"notes.md","query":"keyword"}}""",
+            "workspace.compare_files" to """{"name":"workspace.compare_files","description":"Compare two files and report differing lines","arguments":{"first":"a.md","second":"b.md"}}""",
+            "workspace.backup" to """{"name":"workspace.backup","description":"Create a timestamped backup copy without overwriting","arguments":{"filename":"notes.md"}}""",
+            "workspace.remove_blank_lines" to """{"name":"workspace.remove_blank_lines","description":"Remove blank or whitespace-only lines","arguments":{"filename":"notes.md"}}""",
             "commander.plan.create" to """{"name":"commander.plan.create","description":"Save a structured mission plan in the private workspace","arguments":{"title":"Plan title","objective":"Desired outcome","steps":"1. Step one\\n2. Step two","acceptance":"Acceptance criteria"}}""",
             "commander.checklist.create" to """{"name":"commander.checklist.create","description":"Create an actionable mission checklist","arguments":{"title":"Checklist title","items":"Item one\\nItem two"}}""",
             "commander.risk.create" to """{"name":"commander.risk.create","description":"Record risks, impact and mitigation in a risk register","arguments":{"title":"Risk register","risks":"Risk: ...\\nImpact: ...\\nMitigation: ..."}}""",
@@ -58,7 +71,7 @@ object AgentToolRegistry {
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
                 (name !in setOf("workspace.write", "workspace.append") || role == "builder") &&
-                (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template") || role == "builder") &&
+                (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines") || role == "builder") &&
                 (name !in setOf("web.search", "web.open") || role == "researcher") &&
                 (name !in setOf("commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create") || role == "commander")
         }
@@ -165,7 +178,7 @@ object AgentToolRegistry {
             val roleAllowed = when (name) {
                 "workspace.list", "workspace.read", "workspace.search" -> true
                 "workspace.write", "workspace.append" -> role == "builder"
-                "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template" -> role == "builder"
+                "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines" -> role == "builder"
                 "web.search", "web.open" -> role == "researcher"
                 "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
                 else -> false
@@ -198,6 +211,19 @@ object AgentToolRegistry {
                 "workspace.merge_files" -> mergeFiles(context, args.optString("first"), args.optString("second"), args.optString("destination"))
                 "workspace.split_file" -> splitFile(context, args.optString("filename"), args.optInt("line"), args.optString("first_output"), args.optString("second_output"))
                 "workspace.create_template" -> createTemplate(context, args.optString("filename"), args.optString("template"), args.optString("title"))
+                "workspace.heading_outline" -> headingOutline(context, args.optString("filename"))
+                "workspace.extract_links" -> extractLinks(context, args.optString("filename"))
+                "workspace.extract_code" -> extractCode(context, args.optString("filename"), args.optString("destination"))
+                "workspace.word_frequency" -> wordFrequency(context, args.optString("filename"))
+                "workspace.sort_lines" -> transformLines(context, args.optString("filename"), "workspace.sort_lines") { it.sorted() }
+                "workspace.unique_lines" -> transformLines(context, args.optString("filename"), "workspace.unique_lines") { it.distinct() }
+                "workspace.reverse_lines" -> transformLines(context, args.optString("filename"), "workspace.reverse_lines") { it.reversed() }
+                "workspace.prefix_lines" -> transformLines(context, args.optString("filename"), "workspace.prefix_lines") { lines -> lines.map { args.optString("prefix") + it } }
+                "workspace.suffix_lines" -> transformLines(context, args.optString("filename"), "workspace.suffix_lines") { lines -> lines.map { it + args.optString("suffix") } }
+                "workspace.filter_lines" -> transformLines(context, args.optString("filename"), "workspace.filter_lines") { lines -> lines.filter { args.optString("query") in it } }
+                "workspace.compare_files" -> compareFiles(context, args.optString("first"), args.optString("second"))
+                "workspace.backup" -> backupFile(context, args.optString("filename"))
+                "workspace.remove_blank_lines" -> transformLines(context, args.optString("filename"), "workspace.remove_blank_lines") { it.filter { line -> line.isNotBlank() } }
                 "commander.plan.create" -> createPlan(context, args)
                 "commander.checklist.create" -> createChecklist(context, args)
                 "commander.risk.create" -> createRiskRegister(context, args)
@@ -380,6 +406,70 @@ object AgentToolRegistry {
             else -> error("Template không được hỗ trợ. Dùng project_plan, bug_report hoặc readme.")
         }
         return writeFile(context, filename, content).let { AgentToolResult("workspace.create_template", it.success, it.summary) }
+    }
+
+    private fun headingOutline(context: Context, filename: String): AgentToolResult {
+        val (_, content) = readBoundedFile(context, filename)
+        val headings = content.lineSequence().filter { it.matches(Regex("^#{1,6}\\s+.+")) }
+            .map { heading -> "  ".repeat((heading.takeWhile { it == '#' }.length - 1).coerceAtMost(5)) + heading.trim() }.toList()
+        return AgentToolResult("workspace.heading_outline", true, if (headings.isEmpty()) "Không tìm thấy heading." else headings.joinToString("\n").take(10000))
+    }
+
+    private fun extractLinks(context: Context, filename: String): AgentToolResult {
+        val (_, content) = readBoundedFile(context, filename)
+        val links = Regex("https?://[^\\s)<>]+").findAll(content).map { it.value.trimEnd('.', ',', ';') }.distinct().take(100).toList()
+        return AgentToolResult("workspace.extract_links", true, if (links.isEmpty()) "Không tìm thấy URL." else links.joinToString("\n"))
+    }
+
+    @Synchronized
+    private fun extractCode(context: Context, filename: String, destination: String): AgentToolResult {
+        val (_, content) = readBoundedFile(context, filename)
+        val blocks = Regex("(?s)```[^\\n]*\\n(.*?)```").findAll(content).map { it.groupValues[1] }.toList()
+        require(blocks.isNotEmpty()) { "Không tìm thấy fenced code block." }
+        val extracted = blocks.joinToString("\n\n")
+        require(extracted.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Mã trích xuất vượt giới hạn." }
+        val result = writeFile(context, destination, extracted)
+        return AgentToolResult("workspace.extract_code", result.success, "Đã trích ${blocks.size} code block. ${result.summary}")
+    }
+
+    private fun wordFrequency(context: Context, filename: String): AgentToolResult {
+        val (_, content) = readBoundedFile(context, filename)
+        val counts = Regex("[\\p{L}\\p{N}_]+").findAll(content.lowercase()).groupingBy { it.value }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(30)
+        return AgentToolResult("workspace.word_frequency", true, if (counts.isEmpty()) "Không có từ để thống kê." else counts.joinToString("\n") { "${it.key}: ${it.value}" })
+    }
+
+    @Synchronized
+    private fun transformLines(context: Context, filename: String, tool: String, transform: (List<String>) -> List<String>): AgentToolResult {
+        val (file, content) = readBoundedFile(context, filename)
+        val output = transform(content.replace("\r\n", "\n").split("\n")).joinToString("\n")
+        require(output.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Nội dung sau xử lý vượt giới hạn." }
+        atomicWrite(file, output.toByteArray(Charsets.UTF_8), replaceExisting = true)
+        return AgentToolResult(tool, true, "Đã xử lý các dòng trong $filename.")
+    }
+
+    private fun compareFiles(context: Context, first: String, second: String): AgentToolResult {
+        val (_, a) = readBoundedFile(context, first)
+        val (_, b) = readBoundedFile(context, second)
+        val left = a.lines()
+        val right = b.lines()
+        val differences = (0 until maxOf(left.size, right.size)).mapNotNull { index ->
+            val x = left.getOrNull(index)
+            val y = right.getOrNull(index)
+            if (x == y) null else "Dòng ${index + 1}: A=${x ?: "<không có>"} | B=${y ?: "<không có>"}"
+        }
+        return AgentToolResult("workspace.compare_files", true, if (differences.isEmpty()) "Hai tệp giống nhau theo từng dòng." else differences.take(80).joinToString("\n").take(10000))
+    }
+
+    @Synchronized
+    private fun backupFile(context: Context, filename: String): AgentToolResult {
+        val (_, content) = readBoundedFile(context, filename)
+        val base = filename.substringBeforeLast('.', filename)
+        val extension = filename.substringAfterLast('.', "")
+        val suffix = System.currentTimeMillis().toString()
+        val backupName = if (extension.isBlank()) "$base-$suffix.bak" else "$base-$suffix.bak.$extension"
+        val result = writeFile(context, backupName, content)
+        return AgentToolResult("workspace.backup", result.success, "Bản sao lưu: $backupName. ${result.summary}")
     }
 
     private fun readBoundedFile(context: Context, filename: String): Pair<File, String> {
