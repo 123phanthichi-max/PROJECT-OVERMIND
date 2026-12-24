@@ -129,6 +129,9 @@ object AgentToolRegistry {
             if (!roleAllowed || !ToolPermissionStore.isAllowed(context, role, name)) {
                 return AgentToolResult(name.ifBlank { "unknown" }, false, "Công cụ này đang bị tắt hoặc không được cấp cho vai trò $role trong Permission Center.")
             }
+            // One demo credit is charged for each permitted tool invocation.
+            // Failed runtime attempts still count because the tool was actually invoked.
+            CreditStore.charge(context, 1)
             when (name) {
                 "workspace.list" -> listFiles(context)
                 "workspace.read" -> readFile(context, args.optString("filename"))
