@@ -58,7 +58,7 @@ object AgentToolRegistry {
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
                 (name !in setOf("workspace.write", "workspace.append") || role == "builder") &&
-                (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template") || role == "builder") &&
+                (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", ""workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template") || role == "builder") &&
                 (name !in setOf("web.search", "web.open") || role == "researcher") &&
                 (name !in setOf("commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create") || role == "commander")
         }
@@ -165,7 +165,7 @@ object AgentToolRegistry {
             val roleAllowed = when (name) {
                 "workspace.list", "workspace.read", "workspace.search" -> true
                 "workspace.write", "workspace.append" -> role == "builder"
-                "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template -> role == "builder"
+                "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template" -> role == "builder"
                 "web.search", "web.open" -> role == "researcher"
                 "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
                 else -> false
