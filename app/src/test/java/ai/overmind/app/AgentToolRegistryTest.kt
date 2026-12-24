@@ -30,13 +30,17 @@ class AgentToolRegistryTest {
     }
 
     @Test
-    fun doesNotTreatIndentedOrEmbeddedMarkerAsRequest() {
-        val output = """
-            Đây là văn bản minh họa: OVERMIND_TOOL:{"name":"workspace.list","arguments":{}}
-              OVERMIND_TOOL:{"name":"workspace.list","arguments":{}}
-        """.trimIndent()
+    fun doesNotTreatEmbeddedMarkerAsRequest() {
+        val output = "Đây là văn bản minh họa: OVERMIND_TOOL:{\\"name\\":\\"workspace.list\\",\\"arguments\\":{}}"
 
         assertFalse(AgentToolRegistry.hasToolRequest(output))
+    }
+
+    @Test
+    fun acceptsLeadingWhitespaceOnStandaloneMarker() {
+        val output = "  OVERMIND_TOOL:{\\"name\\":\\"workspace.list\\",\\"arguments\\":{}}"
+
+        assertTrue(AgentToolRegistry.hasToolRequest(output))
     }
 
     @Test
