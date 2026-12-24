@@ -138,7 +138,10 @@ object AgentOrchestrator {
                             val message = AgentMessageBus.publish(
                                 context, missionId, agent, "Commander", "Browser Watch: $progress"
                             )
-                            withContext(Dispatchers.Main) { onMessage(message) }
+                            withContext(Dispatchers.Main) {
+                                onMessage(message)
+                                onStageChanged(AgentStage(id, agent, title, StageStatus.RUNNING, progress))
+                            }
                         }
                     } ?: break
                     toolAudit += toolResult
@@ -526,7 +529,10 @@ object AgentOrchestrator {
                         val message = AgentMessageBus.publish(
                             context, missionId, sender, "Commander", "Browser Watch: $progress"
                         )
-                        withContext(Dispatchers.Main) { onMessage(message) }
+                        withContext(Dispatchers.Main) {
+                            onMessage(message)
+                            onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, progress))
+                        }
                     }
                 } ?: break
                 toolAudit += toolResult
