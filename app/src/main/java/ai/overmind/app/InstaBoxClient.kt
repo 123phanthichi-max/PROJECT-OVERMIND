@@ -94,7 +94,7 @@ object InstaBoxConfigStore {
     }
 }
 
-object InstaBoxClient {
+internal object InstaBoxClient {
     private const val API_BASE = "https://api.instabox.sh"
     const val WORKSPACE_ROOT = "/data/home/project"
     private const val MAX_OUTPUT_CHARS = 48 * 1024
@@ -126,11 +126,19 @@ object InstaBoxClient {
         if (executable in setOf("sh", "bash", "zsh", "fish", "busybox")) {
             error("Không cho phép shell trung gian; hãy gửi argv trực tiếp.")
         }
-        if (executable == "git" && argv.drop(1).any {
-                it.equals("push", true) || it.equals("remote", true) ||
-                    it.equals("credential", true) || it.equals("config", true)
-            }) {
-            error("Lệnh Git này bị chặn trong terminal OVERMIND.")
+        if (executable == "git") {
+            val gitArgs = argv.drop(1)
+            require(gitArgs.none {
+                it == "-c" || it.startsWith("-c") || it == "-C" ||
+                    it == "--config-env" || it.startsWith("--git-dir") ||
+                    it.startsWith("--work-tree") || it.startsWith("--exec-path") ||
+                    it == "--ext-diff" || it == "--textconv"
+            }) { "Git config, custom executable và đường dẫn repo bên ngoài bị chặn." }
+            val subcommand = gitArgs.firstOrNull { !it.startsWith("-") }?.lowercase()
+            require(subcommand in setOf(
+                "status", "diff", "log", "show", "branch", "rev-parse", "ls-files",
+                "add", "commit", "checkout", "switch", "restore", "grep", "blame", "tag"
+            )) { "Git subcommand này chưa được cho phép." }
         }
         return argv
     }
