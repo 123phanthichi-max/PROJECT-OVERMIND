@@ -37,7 +37,19 @@ object HuggingFaceAuth {
     private const val KEY_ALIAS = "overmind_hf_oauth_aes"
     private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
-    fun isConfigured(): Boolean = OAUTH_CLIENT_ID.isNotBlank()
+    fun configuredClientId(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("oauth_client_id", OAUTH_CLIENT_ID)?.trim().orEmpty()
+
+    fun saveClientId(context: Context, clientId: String) {
+        require(clientId.length <= 256 && (clientId.isBlank() || clientId.matches(Regex("^[A-Za-z0-9._:/-]+$")))) {
+            "OAuth Client ID không hợp lệ."
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("oauth_client_id", clientId.trim()).apply()
+    }
+
+    fun isConfigured(context: Context): Boolean = configuredClientId(context).isNotBlank()
 
     fun savedUsername(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("username", "") ?: ""
@@ -115,8 +127,9 @@ object HuggingFaceAuth {
     }
 
     suspend fun beginDeviceLogin(): HuggingFaceDeviceLogin = withContext(Dispatchers.IO) {
-        check(isConfigured()) { "OVERMIND chưa được cấu hình Hugging Face OAuth Client ID." }
-        val response = formPost(DEVICE_ENDPOINT, mapOf("client_id" to OAUTH_CLIENT_ID))
+        val clientId = configuredClientId(context)
+        check(clientId.isNotBlank()) { "OVERMIND chưa được cấu hình Hugging Face OAuth Client ID." }
+        val response = formPost(DEVICE_ENDPOINT, mapOf("client_id" to clientId))
         val deviceCode = response.optString("device_code")
         val userCode = response.optString("user_code")
         val uri = response.optString("verification_uri").ifBlank {
@@ -153,7 +166,7 @@ object HuggingFaceAuth {
                             mapOf(
                                 "grant_type" to DEVICE_GRANT,
                                 "device_code" to deviceCode,
-                                "client_id" to OAUTH_CLIENT_ID
+                                "client_id" to configuredClientId(context)
                             )
                         )
                     } catch (error: Exception) {
