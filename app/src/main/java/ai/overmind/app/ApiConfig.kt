@@ -27,7 +27,7 @@ data class ApiProvider(
 object ApiProviders {
     val all = listOf(
         ApiProvider("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
-        ApiProvider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+        ApiProvider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/free"),
         ApiProvider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
         ApiProvider("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
         ApiProvider("custom", "Custom endpoint", "", "")
