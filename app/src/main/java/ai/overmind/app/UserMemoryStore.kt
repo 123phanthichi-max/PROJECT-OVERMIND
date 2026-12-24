@@ -40,7 +40,7 @@ object UserMemoryStore {
         ).matches(text)
         if (clearAll) {
             clear(context)
-            return "Người dùng đã yêu cầu xóa toàn bộ bộ nhớ cục bộ."
+            return "Đã xóa toàn bộ bộ nhớ cục bộ."
         }
         val match = savePrefix.find(text) ?: return null
         val fact = text.substring(match.range.last + 1).trim().trimEnd('.', '!', '。')
@@ -50,7 +50,7 @@ object UserMemoryStore {
             "Không lưu thông tin nhạy cảm như mật khẩu, thông tin liên hệ, giấy tờ định danh, địa chỉ nhà hoặc dữ liệu sức khỏe."
         }
         remember(context, fact)
-        return "Đã lưu một thông tin do người dùng chủ động yêu cầu vào bộ nhớ cục bộ."
+        return "Đã lưu thông tin vào bộ nhớ cục bộ trên thiết bị."
     }
 
     @Synchronized
