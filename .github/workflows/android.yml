@@ -1,7 +1,7 @@
 name: Android APK
 
 on:
-  # Temporary branch trigger to produce the requested APK.
+  # Temporary trigger for this requested APK build; revert after artifact upload.
   push:
     branches:
       - feature/unified-chat-experience
