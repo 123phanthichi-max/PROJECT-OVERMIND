@@ -167,7 +167,7 @@ object ApiKeyVault {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
     fun hasKey(context: Context, providerId: String): Boolean =
-        runCatching { load(context, providerId) != null }.getOrDefault(false)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("key_$providerId")
 
     fun save(context: Context, providerId: String, apiKey: String) {
         require(ApiProviders.all.any { it.id == providerId }) { "Unknown API provider." }
