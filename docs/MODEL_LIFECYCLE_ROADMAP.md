@@ -70,3 +70,13 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Download is blocked when the selected file has no valid SHA-256. The completed state is shown only after checksum verification and file promotion.
 - The transfer remains app-local. It does not upload to InstaBox, activate a model, or delete old model files.
 - Network behavior and Compose interaction still require CI/device testing. This is not yet a background WorkManager task, so leaving the screen or process may interrupt the active transfer.
+
+
+## Added: Local Model Library Registry
+
+- A model is registered only after the downloader has moved a fully size-checked and SHA-256-verified file into app-private completed storage.
+- Each completed artifact receives an atomic sidecar manifest containing repository, revision, relative file path, byte size, SHA-256, install format, quantization, verification time, and pin state.
+- The library ignores missing files, malformed manifests, unsafe paths, invalid repository IDs, invalid checksums, and size mismatches. File presence alone is never treated as proof of verification.
+- The Model Hub displays registered models, their size and quantization, and supports pin/unpin. Pinning is metadata-only protection; it does not activate a model.
+- No automatic deletion, cleanup, activation, or runtime claim is implemented. There is intentionally no delete button in this slice.
+- The library list can be refreshed manually after a download. UI and device behavior still require CI/device verification.
