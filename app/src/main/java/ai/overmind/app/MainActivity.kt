@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Rounded.GridView),
     Chat("Chat", Icons.Rounded.ChatBubbleOutline),
+    Room("Room", Icons.Rounded.Groups),
     Swarm("Swarm", Icons.Rounded.Hub),
     Terminal("Terminal", Icons.Rounded.Terminal),
     Workspace("Files", Icons.Rounded.FolderOpen),
@@ -131,7 +132,8 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     onRun = { if (prompt.isNotBlank()) selected = Tab.Swarm },
                     onSettingsClick = { selected = Tab.Settings }
                 )
-                Tab.Chat -> ChatScreen(padding)
+                Tab.Chat -> ChatScreen(padding, swarmViewModel)
+                Tab.Room -> AgentRoomScreen(padding, swarmViewModel)
                 Tab.Settings -> ApiSettingsScreen(padding)
                 Tab.Access -> PermissionCenterScreen(padding)
                 Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
@@ -1422,26 +1424,13 @@ private data class ChatMessage(
 )
 
 @Composable
-private fun ChatScreen(padding: PaddingValues) {
-    val context = LocalContext.current
-    val messages = remember {
-        mutableStateListOf(
-            ChatMessage(
-                id = 1L,
-                text = "Xin chào! Tôi là Overmind, bộ điều phối của bạn. Hãy cấu hình API trong mục API để kết nối với model do bạn chọn. OVERMIND không tự tạo hay huấn luyện model.",
-                fromUser = false,
-                time = "BÂY GIỜ"
-            )
-        )
-    }
-    var draft by remember { mutableStateOf("") }
-    var isTyping by remember { mutableStateOf(false) }
+private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
+    val messages = viewModel.chatMessages
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(messages.size, isTyping) {
+    LaunchedEffect(messages.size, viewModel.chatBusy) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(if (isTyping) messages.size else messages.lastIndex)
+            listState.animateScrollToItem(if (viewModel.chatBusy) messages.size else messages.lastIndex)
         }
     }
 
@@ -1452,22 +1441,8 @@ private fun ChatScreen(padding: PaddingValues) {
             .imePadding()
             .background(Ink)
     ) {
-        ChatTopBar(onNewChat = {
-            messages.clear()
-            messages.add(
-                ChatMessage(
-                    id = System.currentTimeMillis(),
-                    text = "Cuộc trò chuyện mới đã sẵn sàng. Bạn muốn bắt đầu từ đâu?",
-                    fromUser = false,
-                    time = "BÂY GIỜ"
-                )
-            )
-            isTyping = false
-            draft = ""
-        })
-
+        ChatTopBar(onNewChat = viewModel::startNewUserChat)
         HorizontalDivider(color = Color(0xFF202B3E), thickness = 1.dp)
-
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1479,67 +1454,142 @@ private fun ChatScreen(padding: PaddingValues) {
             }
             item(key = "typing_indicator") {
                 AnimatedVisibility(
-                    visible = isTyping,
+                    visible = viewModel.chatBusy,
                     enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 })
                 ) {
                     TypingIndicator()
                 }
             }
         }
-
         ChatComposer(
-            value = draft,
-            onValueChange = { draft = it },
-            onSend = {
-                val message = draft.trim()
-                if (message.isNotEmpty() && !isTyping) {
-                    messages.add(
-                        ChatMessage(
-                            id = System.currentTimeMillis(),
-                            text = message,
-                            fromUser = true,
-                            time = "BÂY GIỜ"
+            value = viewModel.chatDraft,
+            onValueChange = { viewModel.chatDraft = it },
+            onSend = { viewModel.sendUserChatMessage() }
+        )
+    }
+}
+
+@Composable
+private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
+    val messages = viewModel.busMessages
+    Column(
+        modifier = Modifier.fillMaxSize().padding(padding).background(Ink)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF17313A)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Groups, null, tint = Cyan, modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text("PRIVATE AGENT ROOM", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("Phòng họp nội bộ", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            }
+            Surface(color = if (viewModel.running || viewModel.activeTaskRuns > 0) Color(0xFF15352F) else Panel2, shape = CircleShape) {
+                Text(
+                    if (viewModel.running || viewModel.activeTaskRuns > 0) "LIVE" else "LOCAL",
+                    color = if (viewModel.running || viewModel.activeTaskRuns > 0) Green else Muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(viewModel.activeMissionName.ifBlank { "Chưa có nhiệm vụ" }, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Orchestrator quản lý mọi lượt gọi. Agent chỉ trao đổi qua Message Bus, không tự gọi agent khác. Dữ liệu phòng được lưu cục bộ trên thiết bị.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${messages.size} thông điệp", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(12.dp))
+                    Text("${viewModel.stages.count { it.status == StageStatus.COMPLETED }} lượt xong", color = Green, fontSize = 9.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("${viewModel.activeTaskRuns} task đang chạy", color = Muted, fontSize = 9.sp)
+                }
+            }
+        }
+        if (viewModel.stages.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text("AGENT STATUS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(7.dp))
+            viewModel.stages.takeLast(6).forEach { stage ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(7.dp).background(
+                            when (stage.status) {
+                                StageStatus.COMPLETED -> Green
+                                StageStatus.RUNNING -> Cyan
+                                StageStatus.FAILED -> Color(0xFFFF8585)
+                                else -> Muted
+                            }, CircleShape
                         )
                     )
-                    draft = ""
-                    isTyping = true
-                    scope.launch {
-                        try {
-                            val history = messages.map { message ->
-                                (if (message.fromUser) "user" else "assistant") to message.text
+                    Spacer(Modifier.width(8.dp))
+                    Text(stage.agent, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(7.dp))
+                    Text(stage.title, color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stage.status.name, color = when (stage.status) {
+                        StageStatus.COMPLETED -> Green
+                        StageStatus.RUNNING -> Cyan
+                        StageStatus.FAILED -> Color(0xFFFF8585)
+                        else -> Muted
+                    }, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("MESSAGE STREAM", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.weight(1f))
+            Text("COMMANDER CONTROLLED", color = Violet, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (messages.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Forum, null, tint = Muted, modifier = Modifier.size(34.dp))
+                    Text("Phòng họp đang chờ nhiệm vụ đầu tiên.", color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Mở Mission Control để khởi chạy nhóm agent.", color = Muted, fontSize = 10.sp)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                items(messages, key = { it.id }) { message ->
+                    Surface(
+                        color = if (message.sender == "Commander") Color(0xFF22213E) else Panel,
+                        shape = RoundedCornerShape(13.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(message.sender.uppercase(), color = if (message.sender == "Commander") Violet else Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.Rounded.ArrowForward, null, tint = Muted, modifier = Modifier.size(11.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(message.recipient.uppercase(), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Text(android.text.format.DateFormat.format("HH:mm:ss", message.createdAt).toString(), color = Muted, fontSize = 8.sp)
                             }
-                            val chatRoute = AgentRouteStore.get(context, "commander")
-                            val answer = ApiCompatibleClient.chat(
-                                context = context,
-                                history = history,
-                                route = chatRoute
-                            )
-                            messages.add(
-                                ChatMessage(
-                                    id = System.currentTimeMillis() + 1,
-                                    text = answer,
-                                    fromUser = false,
-                                    time = "API RESPONSE"
-                                )
-                            )
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            messages.add(
-                                ChatMessage(
-                                    id = System.currentTimeMillis() + 1,
-                                    text = "Không thể gọi API: ${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
-                                    fromUser = false,
-                                    time = "CONNECTION ERROR"
-                                )
-                            )
-                        } finally {
-                            isTyping = false
+                            Text(message.content, color = White, fontSize = 11.sp, lineHeight = 16.sp)
                         }
                     }
                 }
             }
-        )
+        }
     }
 }
 
@@ -1575,7 +1625,7 @@ private fun ChatTopBar(onNewChat: () -> Unit) {
 }
 
 @Composable
-private fun ChatMessageBubble(message: ChatMessage) {
+private fun ChatMessageBubble(message: UserChatMessage) {
     var appeared by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.id) { appeared = true }
 
