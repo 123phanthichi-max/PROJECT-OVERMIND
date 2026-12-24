@@ -505,8 +505,8 @@ object AgentOrchestrator {
                 currentOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = history.toList(),
-                    systemPrompt = systemPrompt + if (step == 0) {
-                        "\nCó thể yêu cầu thêm công cụ nếu thật sự cần; giới hạn toàn lượt agent là 8 lần gọi."
+                    systemPrompt = systemPrompt + if (step < 7) {
+                        "\nCó thể yêu cầu thêm công cụ nếu thật sự cần; tổng giới hạn của lượt agent là 8 lần gọi."
                     } else {
                         "\nĐã dùng đủ 8 lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
                     },
