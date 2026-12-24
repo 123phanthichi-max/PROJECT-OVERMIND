@@ -197,7 +197,7 @@ object AgentToolRegistry {
             if ("instabox.browser.start" in enabledNames) add("""Ví dụ khởi động desktop cloud: $MARKER{"name":"instabox.browser.start","arguments":{}}""")
             if ("instabox.browser.open" in enabledNames) add("""Ví dụ mở trang công khai: $MARKER{"name":"instabox.browser.open","arguments":{"url":"https://example.com"}}""")
             if ("instabox.browser.tools" in enabledNames) add("""Ví dụ liệt kê computer-use tools: $MARKER{"name":"instabox.browser.tools","arguments":{}}""")
-            if ("instabox.browser.call" in enabledNames) add("""Ví dụ quan sát desktop: $MARKER{"name":"instabox.browser.call","arguments":{"tool":"get_desktop_state","arguments":{}}}""")
+            if ("instabox.browser.call" in enabledNames) add("""Ví dụ liệt kê cửa sổ cloud: $MARKER{"name":"instabox.browser.call","arguments":{"tool":"list_windows","arguments":{}}}""")
             if ("instabox.browser.watch" in enabledNames) add("""Ví dụ theo dõi phiên đang hoạt động: $MARKER{"name":"instabox.browser.watch","arguments":{"duration_seconds":60,"interval_seconds":15}}""")
         }
         return """
