@@ -224,7 +224,7 @@ object AgentMessageBus {
             if (task.running) {
                 task.copy(
                     running = false,
-                    error = "Ứng dụng đã đóng trước khi agent hoàn tất. Hãy thử lại."
+                    error = "Ứng dụng đã đóng trước khi agent hoàn tất. Một thao tác Workspace có thể đã được áp dụng một phần; hãy kiểm tra tệp trước khi chạy lại."
                 )
             } else task
         }
@@ -241,7 +241,7 @@ object AgentMessageBus {
     ): List<BoardTask> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
-            if (task.missionId == missionId && task.id == taskId) {
+            if (task.missionId == missionId && task.id == taskId && task.approved && task.running) {
                 task.copy(
                     running = false,
                     completed = error.isBlank(),
@@ -263,7 +263,7 @@ object AgentMessageBus {
     ): List<BoardTask> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val all = readTasks(prefs.getString(KEY_TASKS, null)).map { task ->
-            if (task.missionId == missionId && task.id == taskId && task.approved) {
+            if (task.missionId == missionId && task.id == taskId && task.approved && !task.running) {
                 task.copy(completed = completed)
             } else task
         }
@@ -292,8 +292,11 @@ object AgentMessageBus {
         }
         val messages = readMessages(rawMessages)
             .filterNot { it.missionId == missionId }
-        val tasks = readTasks(rawTasks)
-            .filterNot { it.missionId == missionId }
+        val currentTasks = readTasks(rawTasks)
+        require(currentTasks.none { it.missionId == missionId && it.running }) {
+            "Không thể xóa mission khi task của nó đang chạy."
+        }
+        val tasks = currentTasks.filterNot { it.missionId == missionId }
         prefs.edit()
             .putString(KEY_MESSAGES, encodeMessages(messages).toString())
             .putString(KEY_TASKS, encodeTasks(tasks).toString())
