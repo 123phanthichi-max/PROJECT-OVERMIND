@@ -1,24 +1,24 @@
-# OVERMIND InstaBox Terminal Worker (prototype)
+# OVERMIND InstaBox integration notes
 
-This is the first-stage worker prototype for an InstaBox Linux VM.
+The Android app now uses the official InstaBox HTTPS API directly from `InstaBoxClient.kt`. The old loopback worker prototype was removed because it was not connected to the cloud API and its process allowlist was not a reliable security boundary.
 
-## Terminal worker
+## Android connector
 
-Requires Python 3.10+.
+- API base: `https://api.instabox.sh`
+- Authentication: `X-API-Key`
+- Machine status: `GET /v1/machines/{machine_id}`
+- Command execution: `POST /v1/machines/{machine_id}/exec` with an argv array, working directory and timeout.
+- Command execution is not retried automatically.
+- App-side project root is restricted to `/data/home/project`.
+- File list/read/write helpers run fixed Python snippets through argv execution. File reads return SHA-256; writes require `expected_sha256=NEW` or the SHA-256 from the previous read to prevent silent overwrites.
+- The API key is encrypted with Android Keystore. It is not included in model prompts, command arguments or logs.
+- Builder terminal and file tools default to disabled and must be individually enabled in Security Center.
 
-```bash
-python3 infra/instabox-worker/worker.py --workspace /data/home/project
-```
+## Optional AirLLM CPU benchmark
 
-It listens on `127.0.0.1:8765` only. It exposes authenticated `GET /health` and `POST /exec` endpoints, uses an argv array rather than a shell string, applies an executable allowlist, caps execution time/output, and confines the requested working directory to the selected workspace.
+AirLLM remains an optional, separate experiment. It is not part of the InstaBox connector and is not installed or launched automatically.
 
-The worker is **local-only** at this stage. It has no OVERMIND coordinator connection, reverse tunnel, public listener, or background-service installer. A future remote bridge needs a defined coordinator endpoint, one-time pairing, revocable credentials, and a stronger execution sandbox. The current workspace check is not an OS security sandbox: do not point it at untrusted code or expose it to a network.
-
-## Optional AirLLM CPU smoke test
-
-AirLLM is separate from the terminal worker and is not required to start it. The smoke test defaults to `Qwen/Qwen2.5-1.5B-Instruct`, CPU mode, a 256-token context ceiling and at most 48 generated tokens. The first run downloads and shards model weights, so check free disk space first.
-
-Create an isolated Python environment and install CPU PyTorch before AirLLM:
+The smoke test defaults to `Qwen/Qwen2.5-1.5B-Instruct`, CPU mode, a 256-token context ceiling and at most 48 generated tokens. Check available disk space before the first run because the model must be downloaded and sharded.
 
 ```bash
 python3 -m venv .venv-airllm
@@ -29,28 +29,4 @@ python -m pip install airllm
 python infra/instabox-worker/airllm_smoke.py
 ```
 
-To choose another compatible model:
-
-```bash
-python infra/instabox-worker/airllm_smoke.py --model Qwen/Qwen2.5-1.5B-Instruct --max-seq-len 256 --max-new-tokens 32
-```
-
-On CPU, omit AirLLM's bitsandbytes 4-bit/8-bit compression option; it is not the CPU memory solution. AirLLM streams model layers from disk, but CPU inference can be slow and still needs memory for activations, tokenizer, runtime and context. This script measures peak process RSS on the actual machine rather than promising a fixed RAM saving.
-
-## Local worker smoke test
-
-The worker creates a random token in `.overmind-worker/worker.token`. Keep it private.
-
-```bash
-TOKEN="$(cat .overmind-worker/worker.token)"
-curl -sS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/health
-```
-
-```bash
-curl -sS -X POST http://127.0.0.1:8765/exec \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"command":["python3","--version"],"cwd":"."}'
-```
-
-The API rejects shell command strings such as `"ls && ..."`. It is a prototype, not yet the remote AI terminal connection.
+AirLLM may reduce peak model-weight memory by loading layers from disk, but it can be slow on CPU and still requires memory for activations, context, tokenizer and runtime. Measure actual RSS and latency on the target machine before deciding whether to keep it.
