@@ -3,8 +3,10 @@ package ai.overmind.app
 import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 
 data class AgentStage(
     val id: String,
@@ -65,8 +67,10 @@ object AgentOrchestrator {
             "Cấu hình Agent chưa hoàn tất:\n" + configurationIssues.joinToString("\n")
         }
 
-        fun publishBus(sender: String, recipient: String, content: String) {
-            val message = AgentMessageBus.publish(context, missionId, sender, recipient, content)
+        suspend fun publishBus(sender: String, recipient: String, content: String) {
+            val message = withContext(Dispatchers.IO) {
+                AgentMessageBus.publish(context, missionId, sender, recipient, content)
+            }
             onMessage(message)
         }
 
@@ -83,9 +87,11 @@ object AgentOrchestrator {
             userPrompt: String
         ): String {
             val route = AgentRouteStore.get(context, routeRole)
-            val inbox = AgentMessageBus.messages(context, missionId)
-                .filter { it.recipient == agent }
-                .takeLast(3)
+            val inbox = withContext(Dispatchers.IO) {
+                AgentMessageBus.messages(context, missionId)
+                    .filter { it.recipient == agent }
+                    .takeLast(3)
+            }
             val agentInput = buildString {
                 append(userPrompt)
                 if (inbox.isNotEmpty()) {
@@ -127,7 +133,9 @@ object AgentOrchestrator {
                     "assistant" to firstOutput
                 )
                 for (toolStep in 0 until 8) {
-                    val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
+                    val toolResult = withContext(Dispatchers.IO) {
+                        AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                    } ?: break
                     toolAudit += toolResult
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
@@ -435,8 +443,9 @@ object AgentOrchestrator {
         onMessage: (AgentBusMessage) -> Unit = {},
         onStageChanged: (AgentStage) -> Unit = {}
     ): String {
-        val approvedTask = AgentMessageBus.tasks(context, missionId)
-            .firstOrNull { it.id == taskId }
+        val approvedTask = withContext(Dispatchers.IO) {
+            AgentMessageBus.tasks(context, missionId).firstOrNull { it.id == taskId }
+        }
             ?: error("Không tìm thấy task trong bảng nhiệm vụ của mission.")
         require(approvedTask.approved && approvedTask.running && !approvedTask.completed) {
             "Task chưa được người dùng phê duyệt hoặc không còn ở trạng thái chờ thực thi."
@@ -453,9 +462,11 @@ object AgentOrchestrator {
             else -> error("Vai trò agent không hợp lệ.")
         }
         val route = AgentRouteStore.get(context, routeRole)
-        val inbox = AgentMessageBus.messages(context, missionId)
-            .filter { it.recipient == assignee }
-            .takeLast(5)
+        val inbox = withContext(Dispatchers.IO) {
+            AgentMessageBus.messages(context, missionId)
+                .filter { it.recipient == assignee }
+                .takeLast(5)
+        }
         val input = buildString {
             appendLine("NHIỆM VỤ GỐC:")
             appendLine(mission.take(6000))
@@ -472,8 +483,11 @@ object AgentOrchestrator {
             }
         }.take(12000)
 
-        fun publish(sender: String, recipient: String, content: String) {
-            onMessage(AgentMessageBus.publish(context, missionId, sender, recipient, content))
+        suspend fun publish(sender: String, recipient: String, content: String) {
+            val message = withContext(Dispatchers.IO) {
+                AgentMessageBus.publish(context, missionId, sender, recipient, content)
+            }
+            onMessage(message)
         }
 
         val stageId = "task_${taskId}"
@@ -501,7 +515,9 @@ object AgentOrchestrator {
             val history = mutableListOf("user" to input, "assistant" to firstOutput)
 
             for (step in 0 until 8) {
-                val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
+                val toolResult = withContext(Dispatchers.IO) {
+                    AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                } ?: break
                 toolAudit += toolResult
                 onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
                 history.add(
