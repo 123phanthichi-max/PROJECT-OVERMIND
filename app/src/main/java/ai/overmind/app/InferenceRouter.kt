@@ -121,6 +121,23 @@ object InferenceRouterStore {
 }
 
 object InferenceRouter {
+    private fun readLimited(stream: java.io.InputStream?, maxBytes: Int): String {
+        require(stream != null) { "Máy chủ không trả nội dung." }
+        val output = java.io.ByteArrayOutputStream()
+        stream.use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer, 0, minOf(buffer.size, maxBytes - total + 1))
+                if (count < 0) break
+                total += count
+                require(total <= maxBytes) { "Phản hồi inference vượt giới hạn an toàn." }
+                output.write(buffer, 0, count)
+            }
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
     suspend fun probe(context: Context, config: InferenceEndpointConfig): InferenceProbeResult = withContext(Dispatchers.IO) {
         require(InferenceRouterPolicy.isAllowedBaseUrl(config.baseUrl)) { "Endpoint phải dùng HTTPS (HTTP chỉ cho localhost)." }
         val url = URL(config.baseUrl.trimEnd('/') + "/models")
@@ -130,6 +147,7 @@ object InferenceRouter {
             readTimeout = 12000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "PROJECT-OVERMIND/InferenceRouter")
+            instanceFollowRedirects = false
             ApiKeyVault.load(context, "custom")?.takeIf { it.isNotBlank() }?.let {
                 setRequestProperty("Authorization", "Bearer $it")
             }
@@ -137,7 +155,7 @@ object InferenceRouter {
         try {
             val code = connection.responseCode
             if (code !in 200..299) return@withContext InferenceProbeResult(false, emptyList(), "Endpoint trả HTTP $code.")
-            val body = connection.inputStream.bufferedReader().use { it.readText().take(1_000_000) }
+            val body = readLimited(connection.inputStream, 1_000_000)
             val array = JSONObject(body).optJSONArray("data") ?: JSONArray()
             val models = (0 until minOf(array.length(), 100)).mapNotNull { i ->
                 array.optJSONObject(i)?.optString("id")?.takeIf { !it.isNullOrBlank() && it != "null" }
@@ -168,6 +186,7 @@ object InferenceRouter {
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "PROJECT-OVERMIND/InferenceRouter")
+                instanceFollowRedirects = false
                 ApiKeyVault.load(context, "custom")?.takeIf { it.isNotBlank() }?.let {
                     setRequestProperty("Authorization", "Bearer $it")
                 }
@@ -177,10 +196,10 @@ object InferenceRouter {
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 if (code !in 200..299) {
-                    val detail = connection.errorStream?.bufferedReader()?.use { it.readText().take(500) }.orEmpty()
+                    val detail = runCatching { readLimited(connection.errorStream, 500) }.getOrDefault("")
                     error("Inference endpoint trả HTTP $code. $detail")
                 }
-                val body = connection.inputStream.bufferedReader().use { it.readText().take(1_000_000) }
+                val body = readLimited(connection.inputStream, 1_000_000)
                 val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
                 val json = JSONObject(body)
                 val choice = json.optJSONArray("choices")?.optJSONObject(0)
