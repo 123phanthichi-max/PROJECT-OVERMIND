@@ -1375,7 +1375,7 @@ private fun WorkspaceScreen(padding: PaddingValues) {
     var selectedContent by remember { mutableStateOf("") }
     val workspace = remember { java.io.File(context.filesDir, "overmind_workspace") }
     val files = remember(refreshKey) {
-        workspace.listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
+        workspace.listFiles()?.filter { it.isFile && !it.name.startsWith(".") }?.sortedBy { it.name }.orEmpty()
     }
 
     Column(
