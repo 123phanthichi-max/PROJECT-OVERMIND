@@ -11,8 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Owns the active mission independently of the Swarm tab's composition.
@@ -285,16 +287,21 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             outcome = completedOutcome
             completedTaskIds = emptySet()
             boardTasks.clear()
-            boardTasks.addAll(
+            val persistedTasks = withContext(Dispatchers.IO) {
                 AgentMessageBus.ensureTasks(appContext, completedOutcome.missionId, completedOutcome.tasks)
-            )
-            MissionStore.save(appContext, completedOutcome, completedTaskIds)
+            }
+            boardTasks.addAll(persistedTasks)
+            withContext(Dispatchers.IO) {
+                MissionStore.save(appContext, completedOutcome, completedTaskIds)
+            }
             refreshCreditMeter()
             missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
             missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
             while (missionHistory.size > 30) {
                 val expired = missionHistory.removeAt(missionHistory.lastIndex)
-                AgentMessageBus.deleteMission(appContext, expired.outcome.missionId)
+                withContext(Dispatchers.IO) {
+                    AgentMessageBus.deleteMission(appContext, expired.outcome.missionId)
+                }
             }
             val approvedCount = completedOutcome.tasks.count { it.approved }
             "Đội agent đã hoàn tất lượt xử lý.\n\n${completedOutcome.synthesis}\n\nTask được tạo: ${completedOutcome.tasks.size} (đã duyệt: $approvedCount).\nMã mission: ${completedOutcome.missionId}"
@@ -482,15 +489,20 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 outcome = completedOutcome
                 completedTaskIds = emptySet()
                 boardTasks.clear()
-                boardTasks.addAll(
+                val persistedTasks = withContext(Dispatchers.IO) {
                     AgentMessageBus.ensureTasks(appContext, completedOutcome.missionId, completedOutcome.tasks)
-                )
-                MissionStore.save(appContext, completedOutcome, completedTaskIds)
+                }
+                boardTasks.addAll(persistedTasks)
+                withContext(Dispatchers.IO) {
+                    MissionStore.save(appContext, completedOutcome, completedTaskIds)
+                }
                 missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
                 missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
                 while (missionHistory.size > 30) {
                     val expired = missionHistory.removeAt(missionHistory.lastIndex)
-                    AgentMessageBus.deleteMission(appContext, expired.outcome.missionId)
+                    withContext(Dispatchers.IO) {
+                        AgentMessageBus.deleteMission(appContext, expired.outcome.missionId)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
