@@ -103,10 +103,10 @@ object InferenceRouterStore {
             .apply()
     }
 
-    fun lastBenchmark(context: Context): InferenceBenchmarkRecord? =
-        runCatching {
-            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_LAST_BENCHMARK, null) ?: return null
+    fun lastBenchmark(context: Context): InferenceBenchmarkRecord? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_BENCHMARK, null) ?: return null
+        return runCatching {
             val json = JSONObject(raw)
             InferenceBenchmarkRecord(
                 endpoint = json.getString("endpoint"),
@@ -117,6 +117,7 @@ object InferenceRouterStore {
                 completedAtEpochMs = json.getLong("completedAtEpochMs")
             )
         }.getOrNull()
+    }
 }
 
 object InferenceRouter {
