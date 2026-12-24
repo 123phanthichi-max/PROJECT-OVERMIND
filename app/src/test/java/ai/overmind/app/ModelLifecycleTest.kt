@@ -194,6 +194,8 @@ class ModelLifecycleTest {
         assertTrue(ApiCompatibleClient.isValidHttpsBaseUrl("https://example.com/v1"))
         assertTrue(ApiCompatibleClient.isValidHttpsBaseUrl("http://127.0.0.1:8080/v1"))
         assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("http://example.com/v1"))
+        assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("https://user:pass@example.com/v1"))
+        assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("https://example.com/v1?token=x"))
     }
 
     @Test fun conversionRequiresVerifiedSourceLicenseComputeAndDisk() {
