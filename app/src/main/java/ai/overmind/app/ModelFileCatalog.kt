@@ -35,6 +35,10 @@ object ModelFileCatalog {
     fun recommended(files: List<HubModelFile>, config: ModelInstallConfig): HubModelFile? =
         compatible(files, config).firstOrNull()
 
-    fun isValidRepoId(repoId: String): Boolean =
-        repoId.matches(Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))
+    fun isValidRepoId(repoId: String): Boolean {
+        // Hugging Face IDs have exactly two non-empty path segments. Requiring
+        // an alphanumeric first character prevents "." / ".." traversal segments.
+        if (repoId.length > 193 || repoId != repoId.trim()) return false
+        return repoId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$"))
+    }
 }
