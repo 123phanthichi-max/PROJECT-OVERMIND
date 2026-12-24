@@ -154,6 +154,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     var running by mutableStateOf(false)
+    var activeMissionName by mutableStateOf("")
     var errorMessage by mutableStateOf("")
     var outcome by mutableStateOf<MissionOutcome?>(null)
     val stages = mutableStateListOf<AgentStage>()
@@ -194,6 +195,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         running = true
+        activeMissionName = mission
         errorMessage = ""
         outcome = null
         completedTaskIds = emptySet()
@@ -244,6 +246,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         outcome = stored.outcome
+        activeMissionName = stored.outcome.mission
         completedTaskIds = stored.completedTaskIds
         busMessages.clear()
         busMessages.addAll(AgentMessageBus.messages(appContext, stored.outcome.missionId).takeLast(60))
@@ -267,6 +270,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         missionHistory.removeAll { it.outcome.missionId == missionId }
         if (outcome?.missionId == missionId) {
             outcome = null
+            activeMissionName = ""
             completedTaskIds = emptySet()
             boardTasks.clear()
             busMessages.clear()
