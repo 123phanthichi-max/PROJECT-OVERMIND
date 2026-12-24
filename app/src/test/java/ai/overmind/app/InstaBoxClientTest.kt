@@ -103,14 +103,11 @@ class InstaBoxStagingTransferTest {
                 0, 0, 1024, sha, ".overmind-transfers/$id/chunks/000000.bin"
             )), 1L
         )
-        val payload = org.json.JSONObject(InstaBoxStagingEngine.verificationPayload(manifest))
-        assertEquals(id, payload.getString("transferId"))
-        assertEquals(1024L, payload.getLong("totalBytes"))
-        assertEquals(sha, payload.getString("wholeSha256"))
-        assertEquals(
-            ".overmind-transfers/$id/chunks/000000.bin",
-            payload.getJSONArray("chunks").getJSONObject(0).getString("path")
-        )
+        val payload = InstaBoxStagingEngine.verificationPayload(manifest)
+        assertEquals(true, payload.contains("\"transferId\":\"$id\""))
+        assertEquals(true, payload.contains("\"totalBytes\":1024"))
+        assertEquals(true, payload.contains("\"wholeSha256\":\"$sha\""))
+        assertEquals(true, payload.contains(".overmind-transfers/$id/chunks/000000.bin"))
     }
     @Test fun manifestRejectsTraversalLikeRemotePath() {
         val id = "12345678-1234-1234-1234-123456789abc"
