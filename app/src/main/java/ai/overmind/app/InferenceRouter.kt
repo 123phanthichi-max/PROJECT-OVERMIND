@@ -120,7 +120,7 @@ object InferenceRouterStore {
 }
 
 object InferenceRouter {
-    suspend fun probe(config: InferenceEndpointConfig): InferenceProbeResult = withContext(Dispatchers.IO) {
+    suspend fun probe(context: Context, config: InferenceEndpointConfig): InferenceProbeResult = withContext(Dispatchers.IO) {
         require(InferenceRouterPolicy.isAllowedBaseUrl(config.baseUrl)) { "Endpoint phải dùng HTTPS (HTTP chỉ cho localhost)." }
         val url = URL(config.baseUrl.trimEnd('/') + "/models")
         val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -129,6 +129,9 @@ object InferenceRouter {
             readTimeout = 12000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "PROJECT-OVERMIND/InferenceRouter")
+            ApiKeyVault.load(context, "custom")?.takeIf { it.isNotBlank() }?.let {
+                setRequestProperty("Authorization", "Bearer $it")
+            }
         }
         try {
             val code = connection.responseCode
@@ -144,7 +147,7 @@ object InferenceRouter {
         }
     }
 
-    suspend fun benchmark(config: InferenceEndpointConfig, availableRamMb: Long): Pair<InferenceResponse, InferenceBenchmarkRecord> =
+    suspend fun benchmark(context: Context, config: InferenceEndpointConfig, availableRamMb: Long): Pair<InferenceResponse, InferenceBenchmarkRecord> =
         withContext(Dispatchers.IO) {
             require(InferenceRouterPolicy.isAllowedBaseUrl(config.baseUrl))
             require(config.modelId.isNotBlank())
@@ -164,6 +167,9 @@ object InferenceRouter {
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "PROJECT-OVERMIND/InferenceRouter")
+                ApiKeyVault.load(context, "custom")?.takeIf { it.isNotBlank() }?.let {
+                    setRequestProperty("Authorization", "Bearer $it")
+                }
             }
             try {
                 val started = SystemClock.elapsedRealtime()
