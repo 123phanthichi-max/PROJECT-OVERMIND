@@ -99,12 +99,18 @@ object AgentMessageBus {
                 return emptyList()
             }
             val raw = file.readText(Charsets.UTF_8)
-            if (runCatching { JSONArray(raw) }.isFailure) {
+            val array = runCatching { JSONArray(raw) }.getOrNull()
+            if (array == null) {
                 val backup = File(file.parentFile, file.name + ".corrupt.bak")
                 if (!backup.exists()) runCatching { file.copyTo(backup, overwrite = false) }
                 return emptyList()
             }
-            return readMessages(raw)
+            val decoded = readMessages(raw)
+            if (decoded.size < array.length()) {
+                val backup = File(file.parentFile, file.name + ".partial.bak")
+                if (!backup.exists()) runCatching { file.copyTo(backup, overwrite = false) }
+            }
+            return decoded
         }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val legacy = prefs.getString(KEY_MESSAGES, null)
@@ -114,13 +120,21 @@ object AgentMessageBus {
             }
             return emptyList()
         }
-        if (!legacy.isNullOrBlank() && runCatching { JSONArray(legacy) }.isFailure) {
-            if (!prefs.contains("messages_corrupt_backup")) {
-                prefs.edit().putString("messages_corrupt_backup", legacy).apply()
+        if (!legacy.isNullOrBlank()) {
+            val array = runCatching { JSONArray(legacy) }.getOrNull()
+            if (array == null) {
+                if (!prefs.contains("messages_corrupt_backup")) {
+                    prefs.edit().putString("messages_corrupt_backup", legacy).apply()
+                }
+                return emptyList()
             }
-            return emptyList()
+            val decoded = readMessages(legacy)
+            if (decoded.size < array.length() && !prefs.contains("messages_partial_backup")) {
+                prefs.edit().putString("messages_partial_backup", legacy).apply()
+            }
+            return decoded.filter { it.missionId == missionId }
         }
-        return readMessages(legacy).filter { it.missionId == missionId }
+        return emptyList()
     }
 
     private fun writeMissionMessages(context: Context, missionId: String, messages: List<AgentBusMessage>) {
@@ -325,9 +339,12 @@ object AgentMessageBus {
         tasks: List<BoardTask>
     ) {
         val raw = prefs.getString(KEY_TASKS, null)
-        if (!raw.isNullOrBlank() && runCatching { JSONArray(raw) }.isFailure &&
-            !prefs.contains("tasks_corrupt_backup")) {
-            prefs.edit().putString("tasks_corrupt_backup", raw).apply()
+        if (!raw.isNullOrBlank()) {
+            val array = runCatching { JSONArray(raw) }.getOrNull()
+            val malformed = array == null || array.length() != readTasks(raw).size
+            if (malformed && !prefs.contains("tasks_corrupt_backup")) {
+                prefs.edit().putString("tasks_corrupt_backup", raw).apply()
+            }
         }
         prefs.edit().putString(KEY_TASKS, encodeTasks(tasks.takeLast(MAX_TASKS)).toString()).apply()
     }
