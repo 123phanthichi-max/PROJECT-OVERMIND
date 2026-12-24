@@ -80,3 +80,14 @@ Hugging Face is storage/discovery, not an inference runtime.
 - The Model Hub displays registered models, their size and quantization, and supports pin/unpin. Pinning is metadata-only protection; it does not activate a model.
 - No automatic deletion, cleanup, activation, or runtime claim is implemented. There is intentionally no delete button in this slice.
 - The library list can be refreshed manually after a download. UI and device behavior still require CI/device verification.
+
+
+## Added: Inference Router and live endpoint benchmark
+
+- Adds a connection probe for OpenAI-compatible `/models` endpoints and a short non-streaming `/chat/completions` smoke benchmark.
+- Endpoint policy accepts HTTPS; plain HTTP is limited to loopback hosts. URLs with embedded credentials or query strings are rejected.
+- Stores endpoint and model selection locally, records response latency, estimated output tokens/second, available device RAM, and timestamp.
+- Activating a route requires both a successful probe and a successful inference smoke test. It also sets the app's global Custom endpoint so existing agent calls can use the route when they do not have a role-specific override.
+- The Custom endpoint can now run without a provider API key, which supports a self-hosted llama.cpp server. If a Custom key is configured, the existing encrypted API-key vault can still supply it.
+- The benchmark is a connectivity/performance smoke test only. It does not score reasoning quality, start a server, load a local GGUF file, or guarantee that the selected model is resident in memory.
+- Remote endpoint availability, authentication behavior, and device performance require testing against a real server. Role-specific agent routes remain unchanged and can override the global Custom route.
