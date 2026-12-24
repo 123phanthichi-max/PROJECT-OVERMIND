@@ -234,13 +234,23 @@ object HuggingFaceAuth {
         return authenticatedGet(endpoint, token)
     }
 
-    fun disconnect(context: Context) {
+    suspend fun disconnect(context: Context) = withContext(Dispatchers.IO) {
         val token = accessToken(context)
-        if (token != null) {
-            // Best-effort revocation is performed by the caller on IO if desired.
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
-        } else {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        if (!token.isNullOrBlank() && configuredClientId(context).isNotBlank()) {
+            runCatching {
+                formPost(
+                    "https://huggingface.co/oauth/revoke",
+                    mapOf(
+                        "client_id" to configuredClientId(context),
+                        "token" to token,
+                        "token_type_hint" to "access_token"
+                    )
+                )
+            }
         }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(TOKEN_KEY)
+            .remove("username")
+            .apply()
     }
 }
