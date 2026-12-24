@@ -23,6 +23,31 @@ data class WebSearchItem(
 )
 
 object WebResearchTool {
+    suspend fun searchScoped(query: String, scope: String): String {
+        val clean = query.trim().take(140)
+        require(clean.length >= 2) { "Từ khóa tìm kiếm cần ít nhất 2 ký tự." }
+        val scopedQuery = when (scope) {
+            "news" -> "$clean tin tức news"
+            "academic" -> "$clean nghiên cứu học thuật paper research site:arxiv.org OR site:scholar.google.com"
+            "official" -> "$clean nguồn chính thức official documentation"
+            "github" -> "$clean site:github.com"
+            "reddit" -> "$clean site:reddit.com"
+            "docs" -> "$clean documentation docs manual"
+            "tutorials" -> "$clean tutorial hướng dẫn step by step"
+            "videos" -> "$clean video"
+            "vietnamese" -> "$clean tiếng Việt"
+            "english" -> "$clean English"
+            "recent" -> "$clean latest recent update"
+            "comparison" -> "$clean comparison vs differences"
+            "reviews" -> "$clean reviews user experiences"
+            "definitions" -> "$clean definition meaning glossary"
+            "security" -> "$clean security advisory vulnerability CVE"
+            "opensource" -> "$clean open source repository"
+            else -> error("Chế độ tìm kiếm không được hỗ trợ.")
+        }
+        return search(scopedQuery)
+    }
+
     suspend fun search(query: String): String = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim().take(160)
         require(cleanQuery.length >= 2) { "Từ khóa tìm kiếm cần ít nhất 2 ký tự." }

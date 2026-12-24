@@ -102,7 +102,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @Composable
 private fun OvermindApp(swarmViewModel: SwarmViewModel) {
-    var selected by rememberSaveable { mutableStateOf(Tab.Home) }
+    var selected by rememberSaveable { mutableStateOf(Tab.Chat) }
     var prompt by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -125,7 +125,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     contentColor = White,
                     tonalElevation = 0.dp
                 ) {
-                    Tab.entries.forEach { tab ->
+                    listOf(Tab.Chat, Tab.Workspace, Tab.Settings, Tab.Access).forEach { tab ->
                         val isSelected = selected == tab
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.16f else 1f,
@@ -196,39 +196,28 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
 
 @Composable
 private fun CinematicBackdrop() {
-    val transition = rememberInfiniteTransition(label = "overmind-atmosphere")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Reverse),
-        label = "atmosphere-drift"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.42f,
-        animationSpec = infiniteRepeatable(tween(5200), RepeatMode.Reverse),
-        label = "atmosphere-pulse"
-    )
+    // Static ambient lighting keeps the visual identity without an always-running
+    // animation loop that consumes GPU time and battery while the user is chatting.
     Canvas(Modifier.fillMaxSize()) {
         drawRect(
             brush = Brush.verticalGradient(
                 listOf(Color(0xFF090D18), Color(0xFF0B1221), Color(0xFF080D18))
             )
         )
-        val center = Offset(size.width * (0.78f - drift * 0.12f), size.height * 0.12f)
+        val center = Offset(size.width * 0.72f, size.height * 0.12f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Violet.copy(alpha = pulse * 0.34f), Color.Transparent),
+                colors = listOf(Violet.copy(alpha = 0.075f), Color.Transparent),
                 center = center,
                 radius = size.minDimension * 0.78f
             ),
             radius = size.minDimension * 0.78f,
             center = center
         )
-        val lower = Offset(size.width * (0.08f + drift * 0.10f), size.height * 0.84f)
+        val lower = Offset(size.width * 0.12f, size.height * 0.84f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Cyan.copy(alpha = pulse * 0.20f), Color.Transparent),
+                colors = listOf(Cyan.copy(alpha = 0.04f), Color.Transparent),
                 center = lower,
                 radius = size.minDimension * 0.62f
             ),
@@ -541,6 +530,11 @@ private fun ActivityRow(title: String, detail: String, time: String, accent: Col
 private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
     val context = LocalContext.current
     val initialProvider = ApiConfigStore.providerId(context)
+    var failoverProviderId by rememberSaveable { mutableStateOf(initialProvider) }
+    var failoverModel by rememberSaveable { mutableStateOf(ApiConfigStore.modelFor(context, initialProvider)) }
+    var failoverMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var failoverRoutes by remember { mutableStateOf(ModelFailoverStore.get(context)) }
+    var failoverStatus by rememberSaveable { mutableStateOf("") }
     var providerId by rememberSaveable { mutableStateOf(initialProvider) }
     var model by rememberSaveable { mutableStateOf(ApiConfigStore.model(context)) }
     var baseUrl by rememberSaveable { mutableStateOf(ApiConfigStore.baseUrlFor(context, initialProvider)) }
@@ -764,6 +758,108 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 Text(
                     "Bản này hỗ trợ API tương thích OpenAI Chat Completions: OpenAI, OpenRouter, DeepSeek, Groq và endpoint tùy chỉnh. Nhà cung cấp khác cần adapter riêng.",
                     color = Muted, fontSize = 10.sp, lineHeight = 16.sp
+                )
+            }
+        }
+
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SwapHoriz, null, tint = Cyan, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("MODEL FAILOVER", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${failoverRoutes.size}/10", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Tự chuyển theo thứ tự khi model chính gặp lỗi quota, rate limit hoặc máy chủ tạm thời. Bạn tự thêm, xóa và sắp xếp model dự phòng.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Box {
+                    OutlinedButton(
+                        onClick = { failoverMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
+                    ) {
+                        Text(ApiProviders.byId(failoverProviderId).label, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                        Icon(Icons.Rounded.ExpandMore, null, tint = Violet)
+                    }
+                    DropdownMenu(expanded = failoverMenuExpanded, onDismissRequest = { failoverMenuExpanded = false }) {
+                        ApiProviders.all.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    failoverProviderId = option.id
+                                    failoverModel = ApiConfigStore.modelFor(context, option.id)
+                                    failoverMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = failoverModel,
+                    onValueChange = { failoverModel = it; failoverStatus = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Model ID dự phòng") },
+                    placeholder = { Text("Ví dụ: openai/gpt-4o-mini") },
+                    shape = RoundedCornerShape(11.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A),
+                        focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan
+                    )
+                )
+                Button(
+                    onClick = {
+                        try {
+                            failoverRoutes = ModelFailoverStore.add(
+                                context,
+                                AgentModelRoute(failoverProviderId, failoverModel)
+                            )
+                            failoverStatus = "Đã thêm model dự phòng."
+                        } catch (error: Exception) {
+                            failoverStatus = error.message ?: "Không thể thêm model."
+                        }
+                    },
+                    enabled = failoverModel.isNotBlank() && failoverRoutes.size < 10,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(11.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet)
+                ) {
+                    Icon(Icons.Rounded.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Thêm model dự phòng")
+                }
+                if (failoverRoutes.isEmpty()) {
+                    Text("Chưa có model dự phòng. Model chính sẽ tiếp tục được dùng như bình thường.", color = Muted, fontSize = 10.sp)
+                } else {
+                    failoverRoutes.forEachIndexed { index, item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("${index + 1}. ${item.model}", color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(ApiProviders.byId(item.providerId).label + if (ApiKeyVault.hasKey(context, item.providerId)) " · Có API key" else " · Chưa có API key", color = Muted, fontSize = 9.sp)
+                            }
+                            IconButton(onClick = { failoverRoutes = ModelFailoverStore.move(context, index, -1) }, enabled = index > 0) {
+                                Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = if (index > 0) Cyan else Muted)
+                            }
+                            IconButton(onClick = { failoverRoutes = ModelFailoverStore.move(context, index, 1) }, enabled = index < failoverRoutes.lastIndex) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = if (index < failoverRoutes.lastIndex) Cyan else Muted)
+                            }
+                            IconButton(onClick = { failoverRoutes = ModelFailoverStore.remove(context, index) }) {
+                                Icon(Icons.Rounded.DeleteOutline, "Remove", tint = Color(0xFFFF8B8B))
+                            }
+                        }
+                        if (index < failoverRoutes.lastIndex) HorizontalDivider(color = Color(0xFF263247))
+                    }
+                }
+                if (failoverStatus.isNotBlank()) {
+                    Text(failoverStatus, color = if (failoverStatus.startsWith("Đã")) Green else Color(0xFFFFA0A0), fontSize = 10.sp)
+                }
+                Text(
+                    "Chỉ model có API key đã lưu mới được thử. Lỗi xác thực hoặc yêu cầu sai sẽ dừng, không tự chuyển model; quota/rate limit và lỗi máy chủ tạm thời mới kích hoạt failover.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
             }
         }
@@ -1471,10 +1567,59 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
         roles.forEach { (role, label, accent) ->
             val tools = buildList {
                 addAll(commonTools)
+                if (role == "commander") add(Triple("commander.plan.create", "Tạo kế hoạch", "Lưu mục tiêu, các bước và tiêu chí nghiệm thu vào Workspace."))
+                if (role == "commander") add(Triple("commander.checklist.create", "Tạo checklist", "Tạo danh sách công việc có thể đánh dấu hoàn thành."))
+                if (role == "commander") add(Triple("commander.risk.create", "Tạo sổ rủi ro", "Ghi lại rủi ro, tác động và biện pháp giảm thiểu."))
+                if (role == "commander") add(Triple("commander.handoff.create", "Tạo bàn giao", "Lưu bối cảnh và hành động tiếp theo cho agent nhận việc."))
                 if (role == "builder") add(Triple("workspace.write", "Tạo tệp mới", "Builder chỉ được tạo tệp mới, không ghi đè tệp cũ."))
                 if (role == "builder") add(Triple("workspace.append", "Bổ sung vào tệp", "Builder được nối nội dung vào tệp đã có, không thay thế nội dung cũ."))
+                if (role == "builder") add(Triple("workspace.info", "Thông tin Workspace", "Xem số tệp, dung lượng và giới hạn lưu trữ."))
+                if (role == "builder") add(Triple("workspace.copy", "Sao chép tệp", "Tạo bản sao mới, không ghi đè tệp đích."))
+                if (role == "builder") add(Triple("workspace.rename", "Đổi tên tệp", "Đổi tên tệp trong Workspace, không ghi đè."))
+                if (role == "builder") add(Triple("workspace.delete", "Xóa tệp", "Xóa vĩnh viễn. Mặc định tắt, cần admin cấp quyền riêng."))
+                if (role == "builder") add(Triple("workspace.replace", "Thay thế văn bản", "Thay chuỗi khớp chính xác trong tệp."))
+                if (role == "builder") add(Triple("workspace.insert_line", "Chèn dòng", "Chèn nội dung tại số dòng được chỉ định."))
+                if (role == "builder") add(Triple("workspace.remove_line", "Xóa dòng", "Xóa một dòng theo số thứ tự."))
+                if (role == "builder") add(Triple("workspace.stats", "Thống kê tệp", "Đếm byte, ký tự, từ và số dòng."))
+                if (role == "builder") add(Triple("workspace.format_text", "Chuẩn hóa văn bản", "Chuẩn hóa xuống dòng và khoảng trắng cuối dòng."))
+                if (role == "builder") add(Triple("workspace.find_once", "Tìm vị trí văn bản", "Tìm lần xuất hiện đầu tiên và số dòng."))
+                if (role == "builder") add(Triple("workspace.count_matches", "Đếm đoạn khớp", "Đếm số lần xuất hiện chính xác."))
+                if (role == "builder") add(Triple("workspace.toc", "Tạo mục lục Markdown", "Tạo mục lục từ các heading trong tài liệu."))
+                if (role == "builder") add(Triple("workspace.validate_markdown", "Kiểm tra Markdown", "Kiểm tra một số lỗi cấu trúc phổ biến."))
+                if (role == "builder") add(Triple("workspace.merge_files", "Ghép hai tệp", "Ghép hai tài liệu thành tệp mới."))
+                if (role == "builder") add(Triple("workspace.split_file", "Tách tệp", "Tách tài liệu thành hai tệp theo dòng."))
+                if (role == "builder") add(Triple("workspace.create_template", "Tạo tài liệu mẫu", "Tạo mẫu kế hoạch, báo lỗi hoặc README."))
+                if (role == "builder") add(Triple("workspace.heading_outline", "Dàn ý heading", "Liệt kê cấu trúc heading Markdown."))
+                if (role == "builder") add(Triple("workspace.extract_links", "Trích xuất liên kết", "Lấy các URL HTTP và HTTPS trong tệp."))
+                if (role == "builder") add(Triple("workspace.extract_code", "Trích xuất code block", "Lưu các khối mã Markdown sang tệp mới."))
+                if (role == "builder") add(Triple("workspace.word_frequency", "Tần suất từ", "Thống kê 30 từ xuất hiện nhiều nhất."))
+                if (role == "builder") add(Triple("workspace.sort_lines", "Sắp xếp dòng", "Sắp xếp các dòng theo thứ tự chữ cái."))
+                if (role == "builder") add(Triple("workspace.unique_lines", "Loại dòng trùng", "Giữ lần xuất hiện đầu tiên của mỗi dòng."))
+                if (role == "builder") add(Triple("workspace.reverse_lines", "Đảo thứ tự dòng", "Đảo thứ tự các dòng trong tệp."))
+                if (role == "builder") add(Triple("workspace.prefix_lines", "Thêm tiền tố", "Thêm tiền tố vào đầu mỗi dòng."))
+                if (role == "builder") add(Triple("workspace.suffix_lines", "Thêm hậu tố", "Thêm hậu tố vào cuối mỗi dòng."))
+                if (role == "builder") add(Triple("workspace.filter_lines", "Lọc dòng", "Chỉ giữ dòng có chứa từ khóa."))
+                if (role == "builder") add(Triple("workspace.compare_files", "So sánh hai tệp", "Báo các dòng khác nhau giữa hai tệp."))
+                if (role == "builder") add(Triple("workspace.backup", "Sao lưu tệp", "Tạo bản sao có dấu thời gian, không ghi đè."))
+                if (role == "builder") add(Triple("workspace.remove_blank_lines", "Xóa dòng trống", "Loại bỏ các dòng chỉ chứa khoảng trắng."))
                 if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
                 if (role == "researcher") add(Triple("web.open", "Đọc trang nguồn", "Mở một trang HTTPS công khai và trích nội dung văn bản."))
+                if (role == "researcher") add(Triple("web.search_news", "Tìm tin tức", "Ưu tiên tin tức và diễn biến thời sự."))
+                if (role == "researcher") add(Triple("web.search_academic", "Tìm nghiên cứu học thuật", "Ưu tiên bài nghiên cứu và tài liệu học thuật."))
+                if (role == "researcher") add(Triple("web.search_official", "Tìm nguồn chính thức", "Ưu tiên tài liệu chính thức và hướng dẫn của tổ chức."))
+                if (role == "researcher") add(Triple("web.search_github", "Tìm GitHub", "Tìm repository và dự án công khai trên GitHub."))
+                if (role == "researcher") add(Triple("web.search_reddit", "Tìm Reddit", "Tìm thảo luận cộng đồng công khai."))
+                if (role == "researcher") add(Triple("web.search_docs", "Tìm tài liệu kỹ thuật", "Ưu tiên docs, manual và reference."))
+                if (role == "researcher") add(Triple("web.search_tutorials", "Tìm hướng dẫn", "Ưu tiên tutorial và hướng dẫn từng bước."))
+                if (role == "researcher") add(Triple("web.search_videos", "Tìm video", "Tìm nội dung video liên quan."))
+                if (role == "researcher") add(Triple("web.search_vietnamese", "Tìm bằng tiếng Việt", "Ưu tiên kết quả tiếng Việt."))
+                if (role == "researcher") add(Triple("web.search_english", "Tìm bằng tiếng Anh", "Ưu tiên kết quả tiếng Anh."))
+                if (role == "researcher") add(Triple("web.search_recent", "Tìm nội dung mới", "Thêm từ khóa latest và recent vào truy vấn."))
+                if (role == "researcher") add(Triple("web.search_comparison", "Tìm bài so sánh", "Ưu tiên bài so sánh và phân tích khác biệt."))
+                if (role == "researcher") add(Triple("web.search_reviews", "Tìm đánh giá", "Tìm bài đánh giá và trải nghiệm người dùng."))
+                if (role == "researcher") add(Triple("web.search_definitions", "Tìm định nghĩa", "Ưu tiên glossary và giải thích thuật ngữ."))
+                if (role == "researcher") add(Triple("web.search_security", "Tìm cảnh báo bảo mật", "Tìm advisory và thông tin CVE."))
+                if (role == "researcher") add(Triple("web.search_opensource", "Tìm mã nguồn mở", "Ưu tiên repository và dự án open-source."))
             }
             Surface(color = Panel, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1653,8 +1798,9 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             .padding(padding)
             .imePadding()
     ) {
-        ChatTopBar(onNewChat = viewModel::startNewUserChat)
+        ChatTopBar(onNewChat = viewModel::startNewUserChat, canStartNewChat = !viewModel.chatBusy)
         HorizontalDivider(color = Color(0xFF202B3E), thickness = 1.dp)
+        CreditMeter(balance = viewModel.creditBalance, used = viewModel.creditsUsed)
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1669,14 +1815,19 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
                     visible = viewModel.chatBusy,
                     enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 })
                 ) {
-                    TypingIndicator()
+                    TypingIndicator(isMissionRunning = viewModel.running)
                 }
             }
         }
         ChatComposer(
             value = viewModel.chatDraft,
             onValueChange = { viewModel.chatDraft = it },
-            onSend = { viewModel.sendUserChatMessage() }
+            onSend = { viewModel.sendUserChatMessage() },
+            agents = viewModel.agentVault.toList(),
+            factoryBusy = viewModel.agentFactoryBusy,
+            factoryStatus = viewModel.agentFactoryStatus,
+            onPickAgent = viewModel::insertAgentMention,
+            onCreateAgent = viewModel::createAgentFromTask
         )
     }
 }
@@ -1808,7 +1959,42 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
 }
 
 @Composable
-private fun ChatTopBar(onNewChat: () -> Unit) {
+private fun CreditMeter(balance: Int, used: Int) {
+    val fraction = (balance.toFloat() / 1000f).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(Color(0xFF0D1523))
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFD479), modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("CREDIT DEMO", color = Color(0xFFFFD479), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.weight(1f))
+            Text("$balance CR", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Text("Đã dùng $used", color = Muted, fontSize = 9.sp)
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth().height(5.dp)
+                .clip(CircleShape).background(Color(0xFF273248))
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(fraction).fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(Brush.horizontalGradient(listOf(Violet, Cyan)))
+            )
+        }
+        Text(
+            "1 CR / lần gọi tool được cấp quyền · Demo: không thanh toán, không khóa tác vụ.",
+            color = Color(0xFF75839B), fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ChatTopBar(onNewChat: () -> Unit, canStartNewChat: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1826,10 +2012,10 @@ private fun ChatTopBar(onNewChat: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).background(Cyan, CircleShape))
                 Spacer(Modifier.width(6.dp))
-                Text("Private user chat · separate from agent room", color = Muted, fontSize = 10.sp)
+                Text("Một cuộc trò chuyện · cả đội AI phía sau", color = Muted, fontSize = 10.sp)
             }
         }
-        IconButton(onClick = onNewChat) {
+        IconButton(onClick = onNewChat, enabled = canStartNewChat) {
             Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = White)
         }
     }
@@ -1900,7 +2086,7 @@ private fun ChatMessageBubble(message: UserChatMessage) {
 }
 
 @Composable
-private fun TypingIndicator() {
+private fun TypingIndicator(isMissionRunning: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(23.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF292544)),
@@ -1935,7 +2121,7 @@ private fun TypingIndicator() {
                     Box(Modifier.size(5.dp).background(Cyan.copy(alpha = alpha), CircleShape))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text("Overmind đang suy nghĩ", color = Muted, fontSize = 10.sp)
+                Text(if (isMissionRunning) "Đang điều phối đội agent…" else "Overmind đang suy nghĩ…", color = Muted, fontSize = 10.sp)
             }
         }
     }
@@ -1945,9 +2131,17 @@ private fun TypingIndicator() {
 private fun ChatComposer(
     value: String,
     onValueChange: (String) -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    agents: List<AgentDefinition>,
+    factoryBusy: Boolean,
+    factoryStatus: String,
+    onPickAgent: (AgentDefinition) -> Unit,
+    onCreateAgent: (String) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    var agentMenuExpanded by remember { mutableStateOf(false) }
+    var createAgentDialog by remember { mutableStateOf(false) }
+    var agentTaskDraft by remember { mutableStateOf("") }
     val sendInteractionSource = remember { MutableInteractionSource() }
     val sendPressed by sendInteractionSource.collectIsPressedAsState()
     val sendScale by animateFloatAsState(
@@ -2003,14 +2197,48 @@ private fun ChatComposer(
                     modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(color = Color(0xFF222D42), shape = CircleShape) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Box {
+                        OutlinedButton(
+                            onClick = { agentMenuExpanded = true },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
                         ) {
-                            Icon(Icons.Rounded.Psychology, null, tint = Violet, modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("CHAT MODEL ROUTE", color = Color(0xFFC7C1FF), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            Text("@", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                            Spacer(Modifier.width(4.dp))
+                            Text("AGENTS · ${agents.size}", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                        DropdownMenu(expanded = agentMenuExpanded, onDismissRequest = { agentMenuExpanded = false }) {
+                            if (agents.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Chưa có agent được lưu") },
+                                    onClick = { agentMenuExpanded = false }
+                                )
+                            }
+                            agents.forEach { agent ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(agent.name, fontWeight = FontWeight.SemiBold)
+                                            Text(agent.description, fontSize = 10.sp, color = Muted, maxLines = 2)
+                                        }
+                                    },
+                                    onClick = {
+                                        onPickAgent(agent)
+                                        agentMenuExpanded = false
+                                    }
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(if (factoryBusy) "Đang tạo chuyên gia..." else "＋ Tạo agent mới · 50 CR") },
+                                enabled = !factoryBusy,
+                                onClick = {
+                                    agentMenuExpanded = false
+                                    agentTaskDraft = ""
+                                    createAgentDialog = true
+                                }
+                            )
                         }
                     }
                     Spacer(Modifier.weight(1f))
@@ -2031,12 +2259,53 @@ private fun ChatComposer(
                 }
             }
         }
+        if (factoryStatus.isNotBlank()) {
+            Text(
+                factoryStatus,
+                color = if (factoryStatus.startsWith("Đã tạo")) Green else Muted,
+                fontSize = 9.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
+        }
         Text(
             "Overmind có thể mắc lỗi. Kiểm tra thông tin quan trọng.",
             color = Color(0xFF59677F),
             fontSize = 9.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+
+    if (createAgentDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!factoryBusy) createAgentDialog = false },
+            title = { Text("Tạo chuyên gia AI") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Mô tả công việc hoặc chuyên môn cần có. Factory sẽ thiết kế hồ sơ agent và lưu vào Agent Vault.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = agentTaskDraft,
+                        onValueChange = { agentTaskDraft = it.take(6000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 5,
+                        placeholder = { Text("Ví dụ: chuyên gia kiểm tra kiến trúc Android và Kotlin...") }
+                    )
+                    Text("Chi phí: 50 CR khi lưu thành công. Agent mới chỉ có quyền hội thoại, không có quyền công cụ.", color = Cyan, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCreateAgent(agentTaskDraft)
+                        createAgentDialog = false
+                    },
+                    enabled = agentTaskDraft.isNotBlank() && !factoryBusy
+                ) { Text("Tạo agent") }
+            },
+            dismissButton = {
+                TextButton(onClick = { createAgentDialog = false }, enabled = !factoryBusy) { Text("Hủy") }
+            }
         )
     }
 }

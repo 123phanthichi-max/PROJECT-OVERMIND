@@ -3,8 +3,10 @@ package ai.overmind.app
 import android.content.Context
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 
 data class AgentStage(
     val id: String,
@@ -65,8 +67,10 @@ object AgentOrchestrator {
             "Cấu hình Agent chưa hoàn tất:\n" + configurationIssues.joinToString("\n")
         }
 
-        fun publishBus(sender: String, recipient: String, content: String) {
-            val message = AgentMessageBus.publish(context, missionId, sender, recipient, content)
+        suspend fun publishBus(sender: String, recipient: String, content: String) {
+            val message = withContext(Dispatchers.IO) {
+                AgentMessageBus.publish(context, missionId, sender, recipient, content)
+            }
             onMessage(message)
         }
 
@@ -83,9 +87,11 @@ object AgentOrchestrator {
             userPrompt: String
         ): String {
             val route = AgentRouteStore.get(context, routeRole)
-            val inbox = AgentMessageBus.messages(context, missionId)
-                .filter { it.recipient == agent }
-                .takeLast(3)
+            val inbox = withContext(Dispatchers.IO) {
+                AgentMessageBus.messages(context, missionId)
+                    .filter { it.recipient == agent }
+                    .takeLast(3)
+            }
             val agentInput = buildString {
                 append(userPrompt)
                 if (inbox.isNotEmpty()) {
@@ -126,17 +132,19 @@ object AgentOrchestrator {
                     "user" to agentInput.take(10000),
                     "assistant" to firstOutput
                 )
-                for (toolStep in 0 until 2) {
-                    val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
+                for (toolStep in 0 until 8) {
+                    val toolResult = withContext(Dispatchers.IO) {
+                        AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                    } ?: break
                     toolAudit += toolResult
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
-                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu tối đa một công cụ nữa.")
-                    val nextPrompt = if (toolStep == 0) {
-                        toolAwarePrompt + "\nCó thể yêu cầu thêm tối đa một công cụ nếu cần; nếu không, hãy hoàn tất câu trả lời."
+                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu thêm công cụ nếu cần, tối đa 8 lần gọi trong lượt agent.")
+                    val nextPrompt = if (toolStep < 7) {
+                        toolAwarePrompt + "\nCòn tối đa 7 lượt gọi công cụ trong lượt agent; chỉ yêu cầu thêm khi cần."
                     } else {
-                        toolAwarePrompt + "\nĐã hết lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
+                        toolAwarePrompt + "\nĐã hết 8 lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
                     }
                     currentOutput = ApiCompatibleClient.chat(
                         context = context,
@@ -147,9 +155,9 @@ object AgentOrchestrator {
                     toolHistory.add("assistant" to currentOutput)
                 }
 
-                val toolLimitReached = toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)
+                val toolLimitReached = toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)
                 if (toolLimitReached) {
-                    currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
+                    currentOutput = "Đã đạt giới hạn 8 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
                         AgentToolRegistry.removeToolRequestLines(currentOutput)
                 }
 
@@ -276,8 +284,13 @@ object AgentOrchestrator {
                 Bạn là Critic, reviewer độc lập của PROJECT-OVERMIND.
                 Tìm lỗi logic, điểm thiếu, giả định yếu, rủi ro bảo mật và cách kiểm chứng.
                 Đưa ra phản hồi cụ thể để Builder có thể sửa ngay. Phân loại:
-                nghiêm trọng / nên cải thiện / tùy chọn. Cuối câu trả lời phải có mục
-                TASK_PROPOSALS với tối đa 3 nhiệm vụ khắc phục có thể hành động,
+                nghiêm trọng / nên cải thiện / tùy chọn. Dùng rubric cố định: độ bao phủ yêu cầu,
+                tính đúng đắn, bảo mật và quyền riêng tư, xử lý lỗi/biên, khả năng bảo trì và bằng chứng kiểm thử.
+                Mở đầu bằng VERDICT: APPROVE, REVISE hoặc BLOCK. Mỗi phát hiện có ID duy nhất,
+                mức độ, bằng chứng cụ thể trong đầu vào, tác động, cách tái hiện nếu có và cách sửa.
+                Phân biệt lỗi đã xác nhận với nghi vấn cần kiểm chứng; không bịa kết quả chạy test.
+                Nếu không tìm thấy lỗi, nói rõ phạm vi đã rà soát và giới hạn bằng chứng.
+                Cuối câu trả lời phải có mục TASK_PROPOSALS với tối đa 3 nhiệm vụ khắc phục có thể hành động,
                 mỗi nhiệm vụ là một dòng bắt đầu bằng "- ". Nếu không có việc mới,
                 ghi "- Không có". Không tuyên bố đã chạy test nếu chưa có công cụ.
                 Trả lời tiếng Việt.
@@ -430,8 +443,9 @@ object AgentOrchestrator {
         onMessage: (AgentBusMessage) -> Unit = {},
         onStageChanged: (AgentStage) -> Unit = {}
     ): String {
-        val approvedTask = AgentMessageBus.tasks(context, missionId)
-            .firstOrNull { it.id == taskId }
+        val approvedTask = withContext(Dispatchers.IO) {
+            AgentMessageBus.tasks(context, missionId).firstOrNull { it.id == taskId }
+        }
             ?: error("Không tìm thấy task trong bảng nhiệm vụ của mission.")
         require(approvedTask.approved && approvedTask.running && !approvedTask.completed) {
             "Task chưa được người dùng phê duyệt hoặc không còn ở trạng thái chờ thực thi."
@@ -448,9 +462,11 @@ object AgentOrchestrator {
             else -> error("Vai trò agent không hợp lệ.")
         }
         val route = AgentRouteStore.get(context, routeRole)
-        val inbox = AgentMessageBus.messages(context, missionId)
-            .filter { it.recipient == assignee }
-            .takeLast(5)
+        val inbox = withContext(Dispatchers.IO) {
+            AgentMessageBus.messages(context, missionId)
+                .filter { it.recipient == assignee }
+                .takeLast(5)
+        }
         val input = buildString {
             appendLine("NHIỆM VỤ GỐC:")
             appendLine(mission.take(6000))
@@ -467,8 +483,11 @@ object AgentOrchestrator {
             }
         }.take(12000)
 
-        fun publish(sender: String, recipient: String, content: String) {
-            onMessage(AgentMessageBus.publish(context, missionId, sender, recipient, content))
+        suspend fun publish(sender: String, recipient: String, content: String) {
+            val message = withContext(Dispatchers.IO) {
+                AgentMessageBus.publish(context, missionId, sender, recipient, content)
+            }
+            onMessage(message)
         }
 
         val stageId = "task_${taskId}"
@@ -495,8 +514,10 @@ object AgentOrchestrator {
             val toolAudit = mutableListOf<AgentToolResult>()
             val history = mutableListOf("user" to input, "assistant" to firstOutput)
 
-            for (step in 0 until 2) {
-                val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
+            for (step in 0 until 8) {
+                val toolResult = withContext(Dispatchers.IO) {
+                    AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                } ?: break
                 toolAudit += toolResult
                 onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
                 history.add(
@@ -505,19 +526,19 @@ object AgentOrchestrator {
                 currentOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = history.toList(),
-                    systemPrompt = systemPrompt + if (step == 0) {
-                        "\nCó thể yêu cầu thêm tối đa một công cụ nếu thật sự cần."
+                    systemPrompt = systemPrompt + if (step < 7) {
+                        "\nCó thể yêu cầu thêm công cụ nếu thật sự cần; tổng giới hạn của lượt agent là 8 lần gọi."
                     } else {
-                        "\nĐã hết lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
+                        "\nĐã dùng đủ 8 lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
                     },
                     route = route
                 ).take(10000)
                 history.add("assistant" to currentOutput)
             }
 
-            if (toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)) {
+            if (toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)) {
                 val partial = AgentToolRegistry.removeToolRequestLines(currentOutput).take(3000)
-                publish(assignee, "Commander", "Task chưa hoàn tất: đã đạt giới hạn 2 lượt gọi công cụ; yêu cầu tiếp theo chưa được thực thi.\n$partial")
+                publish(assignee, "Commander", "Task chưa hoàn tất: đã đạt giới hạn 8 lượt gọi công cụ; yêu cầu tiếp theo chưa được thực thi.\n$partial")
                 error("Task chưa hoàn tất vì còn yêu cầu công cụ chưa được thực thi. Kết quả một phần: $partial")
             }
 

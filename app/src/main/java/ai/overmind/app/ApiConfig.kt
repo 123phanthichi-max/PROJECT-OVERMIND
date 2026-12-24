@@ -98,6 +98,70 @@ data class AgentModelRoute(
     val model: String
 )
 
+object ModelFailoverStore {
+    private const val PREFS = "overmind_model_failover"
+    private const val KEY_ROUTES = "ordered_routes"
+    private const val MAX_ROUTES = 10
+
+    fun get(context: Context): List<AgentModelRoute> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_ROUTES, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until minOf(array.length(), MAX_ROUTES)) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val provider = item.optString("providerId")
+                    val model = item.optString("model").trim()
+                    if (ApiProviders.all.any { it.id == provider } && model.isNotBlank()) {
+                        add(AgentModelRoute(provider, model))
+                    }
+                }
+            }.distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(context: Context, routes: List<AgentModelRoute>) {
+        val safe = routes.asSequence()
+            .filter { route -> ApiProviders.all.any { it.id == route.providerId } && route.model.isNotBlank() }
+            .map { AgentModelRoute(it.providerId, it.model.trim()) }
+            .distinct()
+            .take(MAX_ROUTES)
+            .toList()
+        val array = JSONArray()
+        safe.forEach { array.put(JSONObject().put("providerId", it.providerId).put("model", it.model)) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_ROUTES, array.toString())
+            .apply()
+    }
+
+    fun add(context: Context, route: AgentModelRoute): List<AgentModelRoute> {
+        require(ApiProviders.all.any { it.id == route.providerId }) { "Nhà cung cấp dự phòng không hợp lệ." }
+        require(route.model.isNotBlank()) { "Model ID dự phòng đang trống." }
+        val current = get(context)
+        require(route !in current) { "Model này đã có trong danh sách dự phòng." }
+        require(current.size < MAX_ROUTES) { "Chỉ hỗ trợ tối đa $MAX_ROUTES model dự phòng." }
+        return (current + AgentModelRoute(route.providerId, route.model.trim())).also { save(context, it) }
+    }
+
+    fun move(context: Context, index: Int, offset: Int): List<AgentModelRoute> {
+        val current = get(context).toMutableList()
+        val target = index + offset
+        if (index !in current.indices || target !in current.indices) return current
+        val item = current.removeAt(index)
+        current.add(target, item)
+        return current.also { save(context, it) }
+    }
+
+    fun remove(context: Context, index: Int): List<AgentModelRoute> {
+        val current = get(context).toMutableList()
+        if (index !in current.indices) return current
+        current.removeAt(index)
+        return current.also { save(context, it) }
+    }
+}
+
+
 object AgentRouteStore {
     private const val PREFS = "overmind_agent_routes"
     private val roles = listOf("commander", "researcher", "builder", "critic")
@@ -286,18 +350,68 @@ object ApiCompatibleClient {
         }
     }
 
+    private class ApiRequestException(
+        message: String,
+        val statusCode: Int,
+        val providerError: String
+    ) : IllegalStateException(message)
+
+    private fun shouldFailover(error: Throwable): Boolean {
+        if (error is CancellationException) return false
+        if (error is ApiRequestException) {
+            return error.statusCode == 402 || error.statusCode == 429 ||
+                error.statusCode in 500..599 ||
+                error.providerError.contains("quota", true) ||
+                error.providerError.contains("rate_limit", true) ||
+                error.providerError.contains("context_length", true) ||
+                error.providerError.contains("insufficient_quota", true)
+        }
+        return error is java.io.IOException
+    }
+
     suspend fun chat(
         context: Context,
         history: List<Pair<String, String>>,
         systemPrompt: String? = null,
         route: AgentModelRoute? = null
     ): String = withContext(Dispatchers.IO) {
-        val providerId = route?.providerId ?: ApiConfigStore.providerId(context)
+        val primary = route ?: AgentModelRoute(ApiConfigStore.providerId(context), ApiConfigStore.model(context))
+        val candidates = (listOf(primary) + ModelFailoverStore.get(context))
+            .distinct()
+            .filter { ApiProviders.all.any { provider -> provider.id == it.providerId } }
+            .filter { it.model.isNotBlank() }
+            .filter { ApiKeyVault.hasKey(context, it.providerId) }
+            .take(1 + 10)
+        require(candidates.isNotEmpty()) {
+            "Không có model khả dụng: hãy lưu API key cho model chính hoặc ít nhất một model dự phòng."
+        }
+
+        var lastError: Throwable? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            try {
+                return@withContext chatSingle(context, history, systemPrompt, candidate)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                lastError = error
+                if (!shouldFailover(error) || index == candidates.lastIndex) throw error
+            }
+        }
+        throw lastError ?: IllegalStateException("Tất cả model dự phòng đều không khả dụng.")
+    }
+
+    private suspend fun chatSingle(
+        context: Context,
+        history: List<Pair<String, String>>,
+        systemPrompt: String?,
+        route: AgentModelRoute
+    ): String {
+        val providerId = route.providerId
         require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
         val key = ApiKeyVault.load(context, providerId)
-            ?: error("Chưa có API key cho nhà cung cấp $providerId. Hãy thêm khóa trong Cài đặt API.")
+            ?: error("Chưa có API key cho nhà cung cấp $providerId.")
         val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrlFor(context, providerId))
-        val model = route?.model ?: ApiConfigStore.model(context)
+        val model = route.model
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
         val effectiveSystemPrompt = AgentIdentityPrompt.compose(context, systemPrompt)
@@ -323,7 +437,7 @@ object ApiCompatibleClient {
             setRequestProperty("Accept", "application/json")
             instanceFollowRedirects = false
         }
-        try {
+        return try {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val body = readLimited(
@@ -331,8 +445,17 @@ object ApiCompatibleClient {
                 1024 * 1024
             )
             if (code !in 200..299) {
-                val detail = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
-                error(detail?.takeIf { it.isNotBlank() && it != "null" } ?: "API trả về HTTP $code.")
+                val root = runCatching { JSONObject(body) }.getOrNull()
+                val errorObject = root?.optJSONObject("error")
+                val detail = errorObject?.optString("message")
+                    ?.takeIf { it.isNotBlank() && it != "null" }
+                    ?: "API trả về HTTP $code."
+                val providerError = listOf(
+                    errorObject?.optString("code").orEmpty(),
+                    errorObject?.optString("type").orEmpty(),
+                    detail
+                ).joinToString(" ")
+                throw ApiRequestException(detail, code, providerError)
             }
             val root = JSONObject(body)
             root.optJSONArray("choices")
@@ -345,4 +468,5 @@ object ApiCompatibleClient {
             connection.disconnect()
         }
     }
+
 }

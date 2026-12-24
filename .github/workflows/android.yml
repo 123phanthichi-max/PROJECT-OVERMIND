@@ -1,9 +1,14 @@
 name: Android APK
 
 on:
-  # Builds are manual-only while implementation is in progress.
-  # This prevents every source commit from starting an APK build.
+  # Keep manual builds available. This one-time build trigger is limited
+  # to workflow-file changes, so ordinary app source commits stay quiet. (build request 2026-12-24)
   workflow_dispatch:
+  push:
+    branches:
+      - feature/unified-chat-experience
+    paths:
+      - .github/workflows/android.yml
 
 permissions:
   contents: read
