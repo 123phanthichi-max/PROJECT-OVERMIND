@@ -126,6 +126,26 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         chatDraft = ""
         trimChatHistory()
         UserChatStore.save(appContext, chatMessages)
+
+        val memoryResponse = try {
+            UserMemoryStore.applyExplicitCommand(appContext, message)
+        } catch (error: Exception) {
+            "Yêu cầu bộ nhớ bị từ chối: ${error.message ?: "nội dung không hợp lệ"}"
+        }
+        if (memoryResponse != null) {
+            chatMessages.add(
+                UserChatMessage(
+                    id = System.currentTimeMillis() + 1,
+                    text = memoryResponse,
+                    fromUser = false,
+                    time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
+                )
+            )
+            trimChatHistory()
+            UserChatStore.save(appContext, chatMessages)
+            return
+        }
+
         chatBusy = true
         val requestGeneration = chatGeneration
         val history = chatMessages.map { item ->
@@ -138,8 +158,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     context = appContext,
                     history = history,
                     systemPrompt = chatSystemPrompt,
-                    route = AgentRouteStore.get(appContext, "commander"),
-                    allowMemoryCommands = true
+                    route = AgentRouteStore.get(appContext, "commander")
                 )
                 if (requestGeneration != chatGeneration) return@launch
                 chatMessages.add(
