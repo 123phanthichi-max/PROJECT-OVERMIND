@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Owns the active mission independently of the Swarm tab's composition.
@@ -175,6 +177,21 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
 
     private var chatGeneration = 0L
     private var chatJob: Job? = null
+    private val chatSaveMutex = Mutex()
+    private var chatSaveRevision = 0L
+    private var persistedChatRevision = 0L
+
+    private fun persistChatHistory() {
+        val snapshot = chatMessages.toList()
+        val revision = ++chatSaveRevision
+        viewModelScope.launch(Dispatchers.IO) {
+            chatSaveMutex.withLock {
+                if (revision <= persistedChatRevision) return@withLock
+                UserChatStore.save(appContext, snapshot)
+                persistedChatRevision = revision
+            }
+        }
+    }
 
     private fun trimChatHistory() {
         while (chatMessages.size > 160) chatMessages.removeAt(0)
@@ -228,7 +245,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         chatDraft = ""
-        UserChatStore.save(appContext, chatMessages)
+        persistChatHistory()
     }
 
     private fun appendAssistantChatMessage(text: String, label: String = "") {
@@ -241,7 +258,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         trimChatHistory()
-        UserChatStore.save(appContext, chatMessages)
+        persistChatHistory()
     }
 
     private fun parseConversationDecision(raw: String): JSONObject? {
@@ -323,7 +340,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         )
         chatDraft = ""
         trimChatHistory()
-        UserChatStore.save(appContext, chatMessages)
+        persistChatHistory()
 
         val memoryResponse = try {
             UserMemoryStore.applyExplicitCommand(appContext, message)
@@ -452,7 +469,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     time = "BÂY GIỜ"
                 )
             )
-            UserChatStore.save(appContext, chatMessages)
+            persistChatHistory()
         }
     }
 
