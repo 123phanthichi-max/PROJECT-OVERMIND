@@ -88,6 +88,9 @@ object AgentToolRegistry {
             "instabox.files.list" to """{"name":"instabox.files.list","description":"List files inside the InstaBox project workspace","arguments":{"path":"."}}""",
             "instabox.files.read" to """{"name":"instabox.files.read","description":"Read a UTF-8 file inside the InstaBox project workspace; returns SHA-256 for safe updates","arguments":{"path":"README.md"}}""",
             "instabox.files.write" to """{"name":"instabox.files.write","description":"Create or update a UTF-8 file inside the InstaBox project workspace. Use expected_sha256=NEW for a new file or the SHA-256 from the last read for an update.","arguments":{"path":"README.md","content":"Updated content","expected_sha256":"NEW"}}""",
+            "instabox.resources" to """{"name":"instabox.resources","description":"Read CPU, RAM, disk and uptime metrics from the configured InstaBox machine","arguments":{}}""",
+            "instabox.project.inspect" to """{"name":"instabox.project.inspect","description":"Inspect the project Git status, scanned file count and largest files without modifying anything","arguments":{}}""",
+            "instabox.files.search" to """{"name":"instabox.files.search","description":"Search text and filenames inside the InstaBox project workspace with bounded scanning","arguments":{"query":"TODO"}}""",
         )
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
@@ -95,7 +98,7 @@ object AgentToolRegistry {
                 (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines") || role == "builder") &&
                 (name !in setOf("web.search", "web.open", "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource") || role == "researcher") &&
                 (name !in setOf("commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create") || role == "commander") &&
-                (name !in setOf("instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write") || role == "builder")
+                (name !in setOf("instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write", "instabox.resources", "instabox.project.inspect", "instabox.files.search") || role == "builder")
         }
         if (enabled.isEmpty()) {
             return """
@@ -182,6 +185,9 @@ object AgentToolRegistry {
             if ("instabox.files.list" in enabledNames) add("""Ví dụ liệt kê tệp InstaBox: $MARKER{"name":"instabox.files.list","arguments":{"path":"."}}""")
             if ("instabox.files.read" in enabledNames) add("""Ví dụ đọc tệp InstaBox: $MARKER{"name":"instabox.files.read","arguments":{"path":"README.md"}}""")
             if ("instabox.files.write" in enabledNames) add("""Ví dụ ghi tệp mới: $MARKER{"name":"instabox.files.write","arguments":{"path":"notes.md","content":"Nội dung","expected_sha256":"NEW"}}""")
+            if ("instabox.resources" in enabledNames) add("""Ví dụ tài nguyên VM: $MARKER{"name":"instabox.resources","arguments":{}}""")
+            if ("instabox.project.inspect" in enabledNames) add("""Ví dụ kiểm tra dự án: $MARKER{"name":"instabox.project.inspect","arguments":{}}""")
+            if ("instabox.files.search" in enabledNames) add("""Ví dụ tìm trong dự án: $MARKER{"name":"instabox.files.search","arguments":{"query":"TODO"}}""")
         }
         return """
             CÔNG CỤ OVERMIND ĐƯỢC CẤP CHO VAI TRÒ $role:
@@ -237,7 +243,7 @@ object AgentToolRegistry {
                 "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines" -> role == "builder"
                 "web.search", "web.open", "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource" -> role == "researcher"
                 "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
-                "instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write" -> role == "builder"
+                "instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write", "instabox.resources", "instabox.project.inspect", "instabox.files.search" -> role == "builder"
                 else -> false
             }
             if (!roleAllowed || !ToolPermissionStore.isAllowed(context, role, name)) {
@@ -325,6 +331,19 @@ object AgentToolRegistry {
                     val filePath = args.optString("path").trim()
                     require(filePath.isNotBlank()) { "Đường dẫn tệp đang trống." }
                     val result = InstaBoxClient.readFile(context, filePath)
+                    AgentToolResult(name, result.success, result.summary)
+                }
+                "instabox.resources" -> {
+                    val result = InstaBoxClient.resources(context)
+                    AgentToolResult(name, result.success, result.summary)
+                }
+                "instabox.project.inspect" -> {
+                    val result = InstaBoxClient.inspectProject(context)
+                    AgentToolResult(name, result.success, result.summary)
+                }
+                "instabox.files.search" -> {
+                    val query = args.optString("query")
+                    val result = InstaBoxClient.searchFiles(context, query)
                     AgentToolResult(name, result.success, result.summary)
                 }
                 "instabox.files.write" -> {
