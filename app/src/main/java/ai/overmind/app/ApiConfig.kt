@@ -288,7 +288,7 @@ object ApiCompatibleClient {
     internal fun isValidHttpsBaseUrl(raw: String): Boolean = runCatching {
         val uri = java.net.URI(raw.trim().trimEnd('/'))
         val host = uri.host?.lowercase().orEmpty()
-        val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        val loopback = host == "localhost"
         (uri.scheme.equals("https", true) || (uri.scheme.equals("http", true) && loopback)) &&
             host.isNotBlank() && uri.rawUserInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null &&
