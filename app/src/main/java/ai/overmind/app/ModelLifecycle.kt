@@ -8,6 +8,37 @@ package ai.overmind.app
  */
 enum class ModelEngine { LLAMA_CPP, SOURCE_FORMAT }
 enum class ModelQuantization { Q4_K_M, Q5_K_M, Q8_0, NONE }
+
+/** User's requested install format; this is configuration, not proof of installation. */
+data class ModelInstallConfig(
+    val engine: ModelEngine = ModelEngine.LLAMA_CPP,
+    val quantization: ModelQuantization = ModelQuantization.Q4_K_M
+) {
+    init {
+        require(engine == ModelEngine.LLAMA_CPP || quantization == ModelQuantization.NONE) {
+            "Định dạng gốc không dùng cấu hình quantization GGUF."
+        }
+        require(engine != ModelEngine.LLAMA_CPP || quantization != ModelQuantization.NONE) {
+            "llama.cpp cần chọn một mức quantization GGUF."
+        }
+    }
+
+    val canRunInApp: Boolean get() = engine == ModelEngine.LLAMA_CPP
+}
+
+object ModelInstallPolicy {
+    fun searchFilter(config: ModelInstallConfig): String? =
+        if (config.engine == ModelEngine.LLAMA_CPP) "gguf" else null
+
+    fun supportsRuntime(config: ModelInstallConfig): Boolean = config.canRunInApp
+
+    fun canClaimInstalled(
+        artifactVerified: Boolean,
+        runtimeAvailable: Boolean,
+        smokeTestPassed: Boolean
+    ): Boolean = artifactVerified && runtimeAvailable && smokeTestPassed
+}
+
 enum class ModelLifecycleState { DISCOVERED, DOWNLOADING, STAGED, VERIFIED, ACTIVE, RETIRED, DELETE_ELIGIBLE, DELETED, FAILED }
 
 data class ModelArtifact(
