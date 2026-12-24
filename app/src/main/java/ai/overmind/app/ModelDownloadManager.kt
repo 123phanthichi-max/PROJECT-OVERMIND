@@ -118,7 +118,10 @@ object ModelDownloadManager {
             require(ModelDownloadPolicy.mayMarkComplete(sizeMatches, checksumMatches)) {
                 "SHA-256 không khớp. File vẫn được giữ trong staging."
             }
-            if (completed.exists()) completed.delete()
+            if (completed.exists()) {
+                ModelLibraryStore.invalidate(completed)
+                check(completed.delete()) { "Không thể thay thế model cũ đã tải." }
+            }
             check(partial.renameTo(completed)) {
                 "Không thể chuyển file đã xác minh sang thư mục hoàn tất."
             }
