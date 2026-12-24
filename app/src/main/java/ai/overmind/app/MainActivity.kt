@@ -940,7 +940,7 @@ private fun SwarmScreen(
                         }
                         Text(stage.detail, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                         if (stage.output.isNotBlank()) {
-                            var expanded by remember(stage.id) { mutableStateOf(false) }
+                            var expanded by rememberSaveable(stage.id) { mutableStateOf(false) }
                             TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
                                 Text(if (expanded) "Thu gọn kết quả" else "Xem kết quả agent", color = Cyan, fontSize = 10.sp)
                                 Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Cyan, modifier = Modifier.size(16.dp))
@@ -1157,9 +1157,9 @@ private fun AgentRouteEditor(
     title: String,
     accent: Color
 ) {
-    var route by remember(role) { mutableStateOf(AgentRouteStore.get(context, role)) }
-    var menuExpanded by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(false) }
+    var route by rememberSaveable(role, stateSaver = AgentModelRouteSaver) { mutableStateOf(AgentRouteStore.get(context, role)) }
+    var menuExpanded by rememberSaveable(role) { mutableStateOf(false) }
+    var saved by rememberSaveable(role) { mutableStateOf(false) }
     val provider = ApiProviders.byId(route.providerId)
     val hasKey = ApiKeyVault.hasKey(context, route.providerId)
 
@@ -1353,11 +1353,20 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
 private fun WorkspaceScreen(padding: PaddingValues) {
     val context = LocalContext.current
     var refreshKey by rememberSaveable { mutableIntStateOf(0) }
-    var selectedName by remember { mutableStateOf<String?>(null) }
-    var selectedContent by remember { mutableStateOf("") }
-    val workspace = remember { java.io.File(context.filesDir, "overmind_workspace") }
+    var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
+    val workspace = java.io.File(context.filesDir, "overmind_workspace").canonicalFile
     val files = remember(refreshKey) {
         workspace.listFiles()?.filter { it.isFile && !it.name.startsWith(".") }?.sortedBy { it.name }.orEmpty()
+    }
+    val selectedContent = remember(selectedName, refreshKey) {
+        val name = selectedName ?: return@remember ""
+        runCatching {
+            val file = java.io.File(workspace, name).canonicalFile
+            require(file.parentFile == workspace) { "Đường dẫn nằm ngoài Workspace." }
+            if (!file.isFile) "Tệp không còn tồn tại."
+            else if (file.length() <= 64 * 1024) file.readText(Charsets.UTF_8)
+            else "Tệp quá lớn để xem trong ứng dụng (giới hạn 64 KB)."
+        }.getOrElse { "Không thể đọc tệp: ${it.message}" }
     }
 
     Column(
@@ -1399,10 +1408,6 @@ private fun WorkspaceScreen(padding: PaddingValues) {
                     shape = RoundedCornerShape(13.dp),
                     modifier = Modifier.fillMaxWidth().clickable {
                         selectedName = file.name
-                        selectedContent = runCatching {
-                            if (file.length() <= 64 * 1024) file.readText(Charsets.UTF_8)
-                            else "Tệp quá lớn để xem trong ứng dụng (giới hạn 64 KB)."
-                        }.getOrElse { "Không thể đọc tệp: ${it.message}" }
                     }
                 ) {
                     Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1423,7 +1428,7 @@ private fun WorkspaceScreen(padding: PaddingValues) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(selectedName ?: "", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { selectedName = null; selectedContent = "" }) {
+                        IconButton(onClick = { selectedName = null }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Close file", tint = Muted)
                         }
                     }
