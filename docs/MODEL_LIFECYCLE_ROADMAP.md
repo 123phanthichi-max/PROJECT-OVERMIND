@@ -8,11 +8,10 @@ This document records the implementation boundary for the Model Hub expansion.
 - Lifecycle states and promotion gates requiring checksum verification and a smoke test.
 - Safe deletion policy: a retired model is not eligible while pinned or used by agents; a replacement must be verified and active.
 - Benchmark records and deterministic task-profile ranking based on measured quality, latency, throughput, and RAM. Popularity is not treated as reasoning quality.
-- Resumable chunk manifest primitives and a rule that local chunks are retained until remote upload acknowledgement and checksum verification.
+- Resumable app-local Hugging Face downloads scheduled through WorkManager.
 
 ## Not implemented yet
-- Hugging Face write-scope OAuth. Existing app OAuth is read-only; do not silently broaden scopes.
-- Hugging Face repository write authorization and publication of staged model bytes. The current OAuth flow remains read-only.
+- Hugging Face repository write authorization and publication of staged model bytes. The current OAuth flow remains read-only; do not silently broaden scopes.
 - GGUF conversion. Selecting llama.cpp means selecting a compatible GGUF artifact; conversion must run only on a suitable machine and only where the model licence permits it.
 - Android/remote llama.cpp runtime, model serving, and OpenAI-compatible endpoint registration.
 - Full model lifecycle controls and quality-scored benchmark suites.
@@ -38,7 +37,7 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Original-source mode removes the GGUF-only filter and explicitly warns that source-format artifacts are not currently runnable in the app.
 - Changing quantization is only a selection preference. It does not convert an artifact or claim that a matching file exists.
 - Runtime activation policy requires a verified artifact, a measured benchmark, and a RAM safety margin. It refuses activation when benchmark data is missing or memory headroom is insufficient.
-- These gates are pure policy code and UI preferences; they do not yet download artifacts, convert files, or launch llama.cpp.
+- These gates are pure policy code and UI preferences. Downloading is handled by the Model Download Core below; conversion and llama.cpp launch remain separate, unimplemented runtime steps.
 
 
 ## Added: Model File Manager Core
@@ -112,9 +111,11 @@ Hugging Face is storage/discovery, not an inference runtime.
 | Global Custom route for agents | Implemented in code | Existing role-specific routes remain overrides |
 | Runtime process / llama.cpp server launch | Not implemented | Requires a compatible Android/native or remote runtime package and device testing |
 | GGUF conversion | Safety gate only | No converter shipped; large conversion is not assumed safe on the current InstaBox VM |
-| Verified InstaBox staging | Implemented in code | Binary chunks are acknowledged and then re-hashed remotely; no Hugging Face publication yet |
+| Verified InstaBox staging | Implemented in code | Binary chunks are acknowledged and re-hashed remotely; no Hugging Face publication yet |
+| Remote staging integrity verification | Implemented in code | Recomputes per-chunk and whole-file SHA-256 without reassembly |
 | Hugging Face repository upload | Not implemented | Existing OAuth is read-only; do not silently expand to repository write permission |
-| Background download/transfer worker | Not implemented | Current download is coroutine-bound to the screen |
+| Background model download worker | Implemented in code | WorkManager can resume downloads; Android scheduling and device behavior still need testing |
+| Background InstaBox transfer worker | Not implemented | Chunk transfer currently runs from the Model Hub screen and may stop if the screen/process is removed |
 | Automated runtime benchmark suite / quality scoring | Not implemented | Current benchmark is a single smoke request and does not score reasoning quality |
 
 ## External integration blockers
