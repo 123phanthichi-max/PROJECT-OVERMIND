@@ -129,6 +129,20 @@ class ModelLifecycleTest {
         assertFalse(ModelTransferPolicy.mayDeleteLocalChunk(false, true))
     }
 
+    @Test fun downloadResumesOnlyWhenServerConfirmsPartialContent() {
+        assertTrue(ModelDownloadPolicy.shouldAppend(512L, 206))
+        assertFalse(ModelDownloadPolicy.shouldAppend(512L, 200))
+        assertFalse(ModelDownloadPolicy.shouldAppend(0L, 206))
+    }
+
+    @Test fun downloadRequiresValidSha256AndVerifiedPromotion() {
+        assertTrue(ModelDownloadPolicy.isSha256(hash))
+        assertFalse(ModelDownloadPolicy.isSha256("not-a-checksum"))
+        assertTrue(ModelDownloadPolicy.mayMarkComplete(true, true))
+        assertFalse(ModelDownloadPolicy.mayMarkComplete(true, false))
+        assertFalse(ModelDownloadPolicy.mayMarkComplete(false, true))
+    }
+
     private fun ModelTransferManifest.nextChunkIndex(): Int? =
         ModelTransferPolicy.nextChunk(this)?.index
 }
