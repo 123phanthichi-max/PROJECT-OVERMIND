@@ -164,13 +164,14 @@ object AgentMessageBus {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val all = readTasks(prefs.getString(KEY_TASKS, null)).toMutableList()
         val existing = all.filter { it.missionId == missionId }
-        val existingIds = existing.mapTo(mutableSetOf()) { it.id }
+        val seenIds = existing.mapTo(mutableSetOf()) { it.id }
         // Merge missing seed records instead of treating any partial mission record
         // as proof that the entire task list was persisted. Existing user decisions,
-        // results and running states are never overwritten.
+        // results and running states are never overwritten. Duplicate seed IDs are
+        // discarded in the same pass.
         val missing = initialTasks
             .asSequence()
-            .filter { it.id.isNotBlank() && it.id !in existingIds }
+            .filter { it.id.isNotBlank() && seenIds.add(it.id) }
             .take((30 - existing.size).coerceAtLeast(0))
             .map { task ->
                 BoardTask(
