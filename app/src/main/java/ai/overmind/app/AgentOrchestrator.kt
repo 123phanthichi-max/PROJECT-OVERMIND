@@ -401,7 +401,7 @@ object AgentOrchestrator {
     }
 
     /**
-     * Executes one Commander-approved board task using its assignee's configured
+     * Executes one user-approved board task using its assignee's configured
      * model route. Approval is the explicit dispatch gate; completion is recorded
      * only after the agent returns a result successfully.
      */
@@ -463,7 +463,7 @@ object AgentOrchestrator {
         return try {
             val systemPrompt = """
                 Bạn là $assignee trong PROJECT-OVERMIND.
-                Bạn vừa được Commander giao một task đã duyệt. Hãy tập trung hoàn thành
+                Bạn được Orchestrator giao một task đã được người dùng phê duyệt. Hãy tập trung hoàn thành
                 đúng task này, sử dụng ngữ cảnh nhiệm vụ và MESSAGE BUS INBOX.
                 Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
                 chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
