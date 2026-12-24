@@ -38,9 +38,10 @@ data class HubModel(
 )
 
 object HuggingFaceHubClient {
-    suspend fun search(query: String, context: Context): List<HubModel> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, context: Context, config: ModelInstallConfig): List<HubModel> = withContext(Dispatchers.IO) {
         val encoded = java.net.URLEncoder.encode(query.trim(), "UTF-8")
-        val url = URL("https://huggingface.co/api/models?search=$encoded&filter=gguf&sort=downloads&limit=25")
+        val filter = ModelInstallPolicy.searchFilter(config)?.let { "&filter=$it" }.orEmpty()
+        val url = URL("https://huggingface.co/api/models?search=$encoded$filter&sort=downloads&limit=25")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12000
@@ -92,6 +93,26 @@ object HuggingFaceHubClient {
 object ModelHubStore {
     private const val PREFS = "overmind_model_hub"
     private const val KEY_SELECTED = "selected_repo"
+    private const val KEY_ENGINE = "install_engine"
+    private const val KEY_QUANT = "install_quantization"
+
+    fun installConfig(context: Context): ModelInstallConfig {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val engine = runCatching { ModelEngine.valueOf(prefs.getString(KEY_ENGINE, ModelEngine.LLAMA_CPP.name)!!) }
+            .getOrDefault(ModelEngine.LLAMA_CPP)
+        val requestedQuant = runCatching { ModelQuantization.valueOf(prefs.getString(KEY_QUANT, ModelQuantization.Q4_K_M.name)!!) }
+            .getOrDefault(ModelQuantization.Q4_K_M)
+        val quant = if (engine == ModelEngine.SOURCE_FORMAT) ModelQuantization.NONE
+            else requestedQuant.takeIf { it != ModelQuantization.NONE } ?: ModelQuantization.Q4_K_M
+        return ModelInstallConfig(engine, quant)
+    }
+
+    fun saveInstallConfig(context: Context, config: ModelInstallConfig) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_ENGINE, config.engine.name)
+            .putString(KEY_QUANT, config.quantization.name)
+            .apply()
+    }
 
     fun selected(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -119,6 +140,9 @@ fun ModelHubScreen(padding: PaddingValues) {
     var query by remember { mutableStateOf("Qwen3") }
     var models by remember { mutableStateOf<List<HubModel>>(emptyList()) }
     var selected by remember { mutableStateOf(ModelHubStore.selected(context)) }
+    var installConfig by remember { mutableStateOf(ModelHubStore.installConfig(context)) }
+    var engineMenu by remember { mutableStateOf(false) }
+    var quantMenu by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Tìm model GGUF công khai trên Hugging Face.") }
 
@@ -227,6 +251,58 @@ fun ModelHubScreen(padding: PaddingValues) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("ĐỊNH DẠNG CÀI ĐẶT", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Box {
+                        OutlinedButton(onClick = { engineMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (installConfig.engine == ModelEngine.LLAMA_CPP) "llama.cpp · GGUF" else "Giữ định dạng gốc · chưa chạy trong app")
+                        }
+                        DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("llama.cpp · GGUF") },
+                                onClick = {
+                                    installConfig = ModelInstallConfig(ModelEngine.LLAMA_CPP, installConfig.quantization.takeIf { it != ModelQuantization.NONE } ?: ModelQuantization.Q4_K_M)
+                                    ModelHubStore.saveInstallConfig(context, installConfig)
+                                    engineMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Giữ định dạng gốc · chỉ lưu/tải") },
+                                onClick = {
+                                    installConfig = ModelInstallConfig(ModelEngine.SOURCE_FORMAT, ModelQuantization.NONE)
+                                    ModelHubStore.saveInstallConfig(context, installConfig)
+                                    engineMenu = false
+                                }
+                            )
+                        }
+                    }
+                    if (installConfig.engine == ModelEngine.LLAMA_CPP) {
+                        Box {
+                            OutlinedButton(onClick = { quantMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Quantization: ${installConfig.quantization.name}")
+                            }
+                            DropdownMenu(expanded = quantMenu, onDismissRequest = { quantMenu = false }) {
+                                ModelQuantization.entries.filter { it != ModelQuantization.NONE }.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.name) },
+                                        onClick = {
+                                            installConfig = ModelInstallConfig(ModelEngine.LLAMA_CPP, option)
+                                            ModelHubStore.saveInstallConfig(context, installConfig)
+                                            quantMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Text("Chỉ lọc kho GGUF tương thích. Việc đổi quantization không tự chuyển đổi file; cần artifact đúng định dạng.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("Tìm model ở định dạng nguồn. Ứng dụng chưa thể chạy định dạng này trực tiếp; không tự chuyển đổi hoặc khởi chạy.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -241,7 +317,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                                 loading = true
                                 status = "Đang tìm trên Hugging Face…"
                                 scope.launch {
-                                    runCatching { HuggingFaceHubClient.search(query, context) }
+                                    runCatching { HuggingFaceHubClient.search(query, context, installConfig) }
                                         .onSuccess {
                                             models = it
                                             status = "Tìm thấy ${it.size} model GGUF."
