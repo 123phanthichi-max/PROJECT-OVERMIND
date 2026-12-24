@@ -442,7 +442,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                         Text(downloadStatus, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         downloadProgress?.let { progress ->
                             if (progress.fraction != null) {
-                                LinearProgressIndicator(progress = { progress.fraction.toFloat() }, modifier = Modifier.fillMaxWidth())
+                                LinearProgressIndicator(progress = progress.fraction.toFloat(), modifier = Modifier.fillMaxWidth())
                             } else {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
@@ -622,7 +622,7 @@ fun ModelHubScreen(padding: PaddingValues) {
         }
         item {
             Text(
-                "Tìm kiếm repository, xem file tương thích và lưu lựa chọn. Đăng nhập HF dùng OAuth Device Flow; tải file và khởi chạy runtime sẽ được nối ở bước tiếp theo.",
+                "Tìm repository, chọn file và tải trực tiếp về vùng lưu trữ riêng. Runtime llama.cpp và chuyển tiếp file sang InstaBox sẽ được nối ở các bước tiếp theo.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
