@@ -19,7 +19,7 @@ class InstaBoxClientTest {
 
     @Test
     fun rejectsGitPushAndRemoteChanges() {
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(IllegalArgumentException::class.java) {
             InstaBoxClient.validateArgv(listOf("git", "push"))
         }
         assertThrows(IllegalStateException::class.java) {
