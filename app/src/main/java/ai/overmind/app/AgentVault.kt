@@ -95,15 +95,18 @@ object AgentVaultStore {
 
     @Synchronized
     fun resolveMention(agents: List<AgentDefinition>, message: String): Pair<AgentDefinition, String>? {
-        val trimmed = message.trimStart()
-        if (!trimmed.startsWith("@")) return null
-        val match = agents
-            .sortedByDescending { it.name.length }
-            .firstOrNull { trimmed.startsWith("@${it.name}", ignoreCase = true) }
-            ?: return null
-        val remainder = trimmed.substring(match.name.length + 1).trim()
-        if (remainder.isBlank()) return null
-        return match to remainder
+        val match = agents.sortedByDescending { it.name.length }.firstNotNullOfOrNull { agent ->
+            val token = "@${agent.name}"
+            val index = message.indexOf(token, ignoreCase = true)
+            if (index < 0) return@firstNotNullOfOrNull null
+            val end = index + token.length
+            if (end < message.length && !message[end].isWhitespace() && message[end] !in ".,:;!?") {
+                return@firstNotNullOfOrNull null
+            }
+            agent to (message.substring(0, index) + " " + message.substring(end)).trim()
+        } ?: return null
+        if (match.second.isBlank()) return null
+        return match
     }
 
     private fun AgentDefinition.toJson(): JSONObject = JSONObject()
