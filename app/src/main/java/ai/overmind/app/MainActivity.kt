@@ -1653,7 +1653,7 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             .padding(padding)
             .imePadding()
     ) {
-        ChatTopBar(onNewChat = viewModel::startNewUserChat)
+        ChatTopBar(onNewChat = viewModel::startNewUserChat, canStartNewChat = !viewModel.chatBusy)
         HorizontalDivider(color = Color(0xFF202B3E), thickness = 1.dp)
         LazyColumn(
             state = listState,
@@ -1808,7 +1808,7 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
 }
 
 @Composable
-private fun ChatTopBar(onNewChat: () -> Unit) {
+private fun ChatTopBar(onNewChat: () -> Unit, canStartNewChat: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1829,7 +1829,7 @@ private fun ChatTopBar(onNewChat: () -> Unit) {
                 Text("Một cuộc trò chuyện · cả đội AI phía sau", color = Muted, fontSize = 10.sp)
             }
         }
-        IconButton(onClick = onNewChat) {
+        IconButton(onClick = onNewChat, enabled = canStartNewChat) {
             Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = White)
         }
     }
