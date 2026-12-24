@@ -171,6 +171,24 @@ class ModelLifecycleTest {
         assertTrue(ModelLibraryPolicy.canDelete(false, 0, true))
     }
 
+
+    @Test fun inferenceRouterOnlyAllowsHttpsOrLoopbackHttp() {
+        assertTrue(InferenceRouterPolicy.isAllowedBaseUrl("https://example.com/v1"))
+        assertTrue(InferenceRouterPolicy.isAllowedBaseUrl("http://127.0.0.1:8080/v1"))
+        assertTrue(InferenceRouterPolicy.isAllowedBaseUrl("http://localhost:8080/v1"))
+        assertFalse(InferenceRouterPolicy.isAllowedBaseUrl("http://example.com/v1"))
+        assertFalse(InferenceRouterPolicy.isAllowedBaseUrl("https://user:pass@example.com/v1"))
+        assertFalse(InferenceRouterPolicy.isAllowedBaseUrl("https://example.com/v1?token=secret"))
+    }
+
+    @Test fun inferenceRouteNeedsSuccessfulProbeAndBenchmark() {
+        assertTrue(InferenceRouterPolicy.canActivate(true, true, "local-model"))
+        assertFalse(InferenceRouterPolicy.canActivate(false, true, "local-model"))
+        assertFalse(InferenceRouterPolicy.canActivate(true, false, "local-model"))
+        assertFalse(InferenceRouterPolicy.canActivate(true, true, ""))
+        assertEquals(10.0, InferenceRouterPolicy.estimateTokensPerSecond(20, 2000), 0.001)
+    }
+
     private fun ModelTransferManifest.nextChunkIndex(): Int? =
         ModelTransferPolicy.nextChunk(this)?.index
 }
