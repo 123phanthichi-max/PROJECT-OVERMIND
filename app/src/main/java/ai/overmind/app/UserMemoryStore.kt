@@ -102,7 +102,7 @@ object UserMemoryStore {
             buildList {
                 for (i in 0 until array.length()) {
                     val value = array.optJSONObject(i)?.optString("fact").orEmpty().trim()
-                    if (value.isNotBlank()) add(value.take(MAX_FACT_LENGTH))
+                    if (value.isNotBlank() && !isSensitive(value)) add(value.take(MAX_FACT_LENGTH))
                 }
             }
         }.getOrDefault(emptyList())
