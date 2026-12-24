@@ -12,6 +12,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.nio.file.Paths
 import java.security.KeyStore
 import java.util.concurrent.TimeUnit
@@ -310,6 +312,22 @@ object InstaBoxClient {
         return id
     }
 
+    private fun readLimited(stream: InputStream?, maxBytes: Int): String {
+        if (stream == null) return ""
+        val output = ByteArrayOutputStream()
+        stream.use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (total < maxBytes) {
+                val count = input.read(buffer, 0, minOf(buffer.size, maxBytes - total))
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                total += count
+            }
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
     private fun request(
         context: Context,
         method: String,
@@ -333,7 +351,7 @@ object InstaBoxClient {
             .callTimeout(timeoutSeconds.toLong(), TimeUnit.SECONDS)
             .build()
         client.newCall(builder.build()).execute().use { response ->
-            val body = response.body?.string().orEmpty().take(128 * 1024)
+            val body = readLimited(response.body?.byteStream(), 128 * 1024)
             if (!response.isSuccessful) {
                 val detail = runCatching { JSONObject(body).optString("message") }.getOrDefault("")
                 error("InstaBox HTTP ${response.code}: ${detail.ifBlank { body.take(500).ifBlank { "request_failed" } }}")
