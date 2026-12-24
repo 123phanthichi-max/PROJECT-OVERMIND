@@ -46,7 +46,7 @@ private object CreditStore {
         val safeAmount = amount.coerceAtLeast(0)
         val (balance, used) = snapshot(context)
         val nextBalance = (balance - safeAmount).coerceAtLeast(0)
-        val nextUsed = (used + safeAmount).coerceAtMost(Int.MAX_VALUE)
+        val nextUsed = (used.toLong() + safeAmount.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_BALANCE, nextBalance)
             .putInt(KEY_USED, nextUsed)
