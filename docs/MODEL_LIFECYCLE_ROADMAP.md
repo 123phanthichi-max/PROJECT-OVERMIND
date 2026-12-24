@@ -123,3 +123,13 @@ Hugging Face is storage/discovery, not an inference runtime.
 - The current InstaBox connector uses the official cloud API, with command execution and bounded text-file helpers. It does not expose a verified high-throughput binary upload/download endpoint in this project. Sending multi-gigabyte models through repeated terminal stdin calls would be inefficient and fragile, so that workaround is intentionally not used.
 - Hugging Face OAuth currently requests read-only repository scopes. Uploading or creating repositories requires a separately reviewed write-permission flow and explicit account authorization. No broader scope is requested in this change.
 - The model conversion policy is deliberately fail-closed: source verification, format support, a real converter, licence permission, measured peak RAM and output disk headroom must all be supplied before a conversion adapter may run.
+
+
+## Added: WorkManager-backed model downloads
+
+- Model Hub enqueues downloads as unique WorkManager jobs with a connected-network constraint and exponential retry for I/O failures.
+- The worker reuses the existing resumable downloader, so interrupted partial files remain staged and are appended only after a valid HTTP 206 range response.
+- Download progress is published in bounded updates (at most roughly every 2 MiB or one second) and observed from WorkManager, so leaving Model Hub does not cancel the download.
+- The user can cancel the unique work; a later enqueue for the same repository/file resumes from the verified partial offset.
+- Work input contains repository/file metadata and the expected checksum, never the Hugging Face bearer token. The worker reads the token from the existing encrypted on-device auth store.
+- This adds background scheduling, not guaranteed uninterrupted execution: Android battery policy, storage pressure, connectivity, and OS scheduling still apply. Large downloads require device testing.

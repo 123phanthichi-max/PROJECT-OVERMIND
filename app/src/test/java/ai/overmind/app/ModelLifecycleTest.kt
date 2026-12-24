@@ -215,3 +215,25 @@ class ModelLifecycleTest {
     private fun ModelTransferManifest.nextChunkIndex(): Int? =
         ModelTransferPolicy.nextChunk(this)?.index
 }
+
+
+class ModelDownloadWorkTest {
+    @Test fun uniqueNameIsStableForTheSameArtifact() {
+        assertEquals(
+            ModelDownloadWork.uniqueName("owner/model", "weights/model.gguf"),
+            ModelDownloadWork.uniqueName("owner/model", "weights/model.gguf")
+        )
+    }
+
+    @Test fun uniqueNameSeparatesRepositoriesAndFiles() {
+        val first = ModelDownloadWork.uniqueName("owner/model-a", "model.gguf")
+        val second = ModelDownloadWork.uniqueName("owner/model-b", "model.gguf")
+        val third = ModelDownloadWork.uniqueName("owner/model-a", "other.gguf")
+        assertNotEquals(first, second)
+        assertNotEquals(first, third)
+    }
+
+    @Test fun emptyArtifactUsesStablePlaceholder() {
+        assertEquals("overmind-model-download-none", ModelDownloadWork.uniqueName("", ""))
+    }
+}

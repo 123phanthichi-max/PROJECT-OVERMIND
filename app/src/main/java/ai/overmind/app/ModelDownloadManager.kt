@@ -39,7 +39,7 @@ object ModelDownloadManager {
         filename: String,
         expectedSizeBytes: Long?,
         expectedSha256: String,
-        onProgress: (ModelDownloadProgress) -> Unit = {}
+        onProgress: suspend (ModelDownloadProgress) -> Unit = {}
     ): ModelDownloadResult = withContext(Dispatchers.IO) {
         require(ModelFileCatalog.isValidRepoId(repoId)) { "Model ID không hợp lệ." }
         require(revision.isNotBlank() && revision.length <= 200 && !revision.contains("..")) {

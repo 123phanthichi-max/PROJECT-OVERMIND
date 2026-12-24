@@ -16,6 +16,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,9 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -390,10 +391,37 @@ fun ModelHubScreen(padding: PaddingValues) {
     var selectedFile by remember { mutableStateOf(ModelHubStore.selectedFile(context)) }
     var selectedFileSize by remember { mutableStateOf(ModelHubStore.selectedFileSize(context)) }
     var selectedFileSha by remember { mutableStateOf(ModelHubStore.selectedFileSha256(context)) }
-    var downloadProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
-    var downloadStatus by remember { mutableStateOf("Chưa tải file model.") }
-    var downloadBusy by remember { mutableStateOf(false) }
-    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    val downloadWorkName = remember(selected, selectedFile) { ModelDownloadWork.uniqueName(selected, selectedFile) }
+    var downloadMessage by remember(downloadWorkName) { mutableStateOf("") }
+    val downloadWorkInfos by remember(downloadWorkName) {
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkLiveData(downloadWorkName)
+    }.observeAsState(initial = emptyList())
+    val downloadWorkInfo = downloadWorkInfos.firstOrNull()
+    val downloadWorkState = downloadWorkInfo?.state
+    val downloadBusy = downloadWorkState == WorkInfo.State.ENQUEUED ||
+        downloadWorkState == WorkInfo.State.RUNNING || downloadWorkState == WorkInfo.State.BLOCKED
+    val progressData = if (downloadWorkState == WorkInfo.State.SUCCEEDED) {
+        downloadWorkInfo?.outputData
+    } else {
+        downloadWorkInfo?.progress
+    }
+    val downloadProgress = progressData?.let { data ->
+        ModelDownloadProgress(
+            data.getLong(ModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L),
+            data.getLong(ModelDownloadWorker.KEY_TOTAL_BYTES, -1L).takeIf { it >= 0L }
+        )
+    }
+    val downloadStatus = downloadMessage.ifBlank {
+        when (downloadWorkState) {
+            WorkInfo.State.ENQUEUED -> "Đang chờ kết nối mạng để tải model…"
+            WorkInfo.State.BLOCKED -> "Tác vụ đang chờ lượt chạy."
+            WorkInfo.State.RUNNING -> "Đang tải model trong nền…"
+            WorkInfo.State.SUCCEEDED -> "Đã tải và xác minh SHA-256. File nằm trong vùng lưu trữ riêng của ứng dụng."
+            WorkInfo.State.FAILED -> downloadWorkInfo?.outputData?.getString(ModelDownloadWorker.KEY_ERROR) ?: "Tải model thất bại."
+            WorkInfo.State.CANCELLED -> "Đã tạm dừng. Có thể bấm tiếp tục để tải phần còn thiếu."
+            else -> "Chưa tải file model."
+        }
+    }
     var fileCatalogs by remember { mutableStateOf<Map<String, List<HubModelFile>>>(emptyMap()) }
     var fileLoading by remember { mutableStateOf<Set<String>>(emptySet()) }
     var fileErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -626,46 +654,17 @@ fun ModelHubScreen(padding: PaddingValues) {
                             Button(
                                 onClick = {
                                     if (downloadBusy) {
-                                        downloadJob?.cancel()
-                                        downloadStatus = "Đang yêu cầu tạm dừng. Phần đã tải sẽ được giữ lại để tiếp tục."
+                                        downloadMessage = "Đang yêu cầu tạm dừng. Phần đã tải sẽ được giữ lại."
+                                        WorkManager.getInstance(context).cancelUniqueWork(downloadWorkName)
                                     } else {
-                                        val sha = selectedFileSha
-                                        if (selectedFile.isBlank()) {
-                                            downloadStatus = "Hãy chọn file cụ thể trước."
-                                        } else if (!ModelDownloadPolicy.isSha256(sha)) {
-                                            downloadStatus = "File chưa có SHA-256 từ Hugging Face, không thể xác minh an toàn."
+                                        if (!ModelDownloadPolicy.isSha256(selectedFileSha)) {
+                                            downloadMessage = "File chưa có SHA-256 từ Hugging Face, không thể xác minh an toàn."
                                         } else {
-                                            val repoToDownload = selected
-                                            val filenameToDownload = selectedFile
-                                            val sizeToDownload = selectedFileSize
-                                            val shaToDownload = sha
-                                            downloadBusy = true
-                                            downloadStatus = "Đang tải từ Hugging Face…"
-                                            downloadProgress = null
-                                            val job = scope.launch {
-                                                try {
-                                                    val result = ModelDownloadManager.download(
-                                                        context = context,
-                                                        repoId = repoToDownload,
-                                                        revision = "main",
-                                                        filename = filenameToDownload,
-                                                        expectedSizeBytes = sizeToDownload,
-                                                        expectedSha256 = shaToDownload,
-                                                        onProgress = { value -> downloadProgress = value }
-                                                    )
-                                                    downloadStatus = "Đã tải và xác minh SHA-256. File nằm trong vùng lưu trữ riêng của ứng dụng."
-                                                    downloadProgress = ModelDownloadProgress(result.sizeBytes, result.sizeBytes)
-                                                } catch (cancelled: CancellationException) {
-                                                    downloadStatus = "Đã tạm dừng. Có thể bấm tiếp tục để tải phần còn thiếu."
-                                                    throw cancelled
-                                                } catch (error: Exception) {
-                                                    downloadStatus = error.message ?: "Tải model thất bại."
-                                                } finally {
-                                                    downloadBusy = false
-                                                    downloadJob = null
-                                                }
-                                            }
-                                            downloadJob = job
+                                            downloadMessage = ""
+                                            ModelDownloadWork.enqueue(
+                                                context, selected, "main", selectedFile,
+                                                selectedFileSize, selectedFileSha
+                                            )
                                         }
                                     }
                                 },
@@ -727,8 +726,6 @@ fun ModelHubScreen(padding: PaddingValues) {
                                     selectedFile = ""
                                     selectedFileSize = null
                                     selectedFileSha = ""
-                                    downloadProgress = null
-                                    downloadStatus = "Hãy chọn file của repository mới."
                                 }
                                 status = "Đã chọn kho ${model.id}. Hãy chọn file cụ thể trước khi tải."
                             },
@@ -775,8 +772,6 @@ fun ModelHubScreen(padding: PaddingValues) {
                                         selectedFileSize = candidate.sizeBytes
                                         selectedFileSha = candidate.sha256.orEmpty()
                                         status = "Đã chọn file ${candidate.path}. Sẵn sàng tải nếu có SHA-256."
-                                        downloadStatus = "Chưa tải file model."
-                                        downloadProgress = null
                                     }) {
                                         Text(if (selected == model.id && selectedFile == candidate.path) "Đã chọn" else "Chọn")
                                     }
