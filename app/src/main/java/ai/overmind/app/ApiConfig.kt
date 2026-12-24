@@ -214,7 +214,7 @@ object AgentRouteStore {
                 issues += "${labels[role]}: nhà cung cấp API không hợp lệ."
             }
             if (route.model.isBlank()) issues += "${labels[role]}: chưa nhập Model ID."
-            if (!ApiKeyVault.hasKey(context, route.providerId)) {
+            if (!ApiKeyVault.hasKey(context, route.providerId) && route.providerId != "custom") {
                 issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
             }
             if (!ApiCompatibleClient.isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, route.providerId))) {
@@ -287,8 +287,10 @@ object ApiKeyVault {
 object ApiCompatibleClient {
     internal fun isValidHttpsBaseUrl(raw: String): Boolean = runCatching {
         val uri = java.net.URI(raw.trim().trimEnd('/'))
-        uri.scheme.equals("https", true) &&
-            !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+        val host = uri.host?.lowercase().orEmpty()
+        val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        (uri.scheme.equals("https", true) || (uri.scheme.equals("http", true) && loopback)) &&
+            host.isNotBlank() && uri.rawUserInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null &&
             (uri.port == -1 || uri.port in 1..65535)
     }.getOrDefault(false)
@@ -328,7 +330,7 @@ object ApiCompatibleClient {
                 requestMethod = "GET"
                 connectTimeout = 12000
                 readTimeout = 12000
-                setRequestProperty("Authorization", "Bearer $key")
+                if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
                 setRequestProperty("Accept", "application/json")
                 instanceFollowRedirects = false
             }
@@ -380,7 +382,8 @@ object ApiCompatibleClient {
             .distinct()
             .filter { ApiProviders.all.any { provider -> provider.id == it.providerId } }
             .filter { it.model.isNotBlank() }
-            .filter { ApiKeyVault.hasKey(context, it.providerId) }
+            .filter { ApiKeyVault.hasKey(context, it.providerId) ||
+                (it.providerId == "custom" && isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, "custom"))) }
             .take(1 + 10)
         require(candidates.isNotEmpty()) {
             "Không có model khả dụng: hãy lưu API key cho model chính hoặc ít nhất một model dự phòng."
