@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -1523,6 +1524,9 @@ private fun AgentRouteEditor(
 private fun InstaBoxConnectionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    var browserOpening by remember { mutableStateOf(false) }
+    var browserStatus by remember { mutableStateOf("") }
     var machineId by rememberSaveable { mutableStateOf(InstaBoxConfigStore.machineId(context)) }
     var apiKey by remember { mutableStateOf("") }
     var showKey by rememberSaveable { mutableStateOf(false) }
@@ -1612,6 +1616,43 @@ private fun InstaBoxConnectionCard() {
                     modifier = Modifier.align(Alignment.End)
                 ) {
                     Text("Xóa API key", color = Color(0xFFFFA0A0), fontSize = 10.sp)
+                }
+            }
+            if (keySaved) {
+                OutlinedButton(
+                    onClick = {
+                        browserOpening = true
+                        browserStatus = "Đang khởi động desktop và tạo liên kết xem chỉ đọc..."
+                        scope.launch {
+                            val result = InstaBoxClient.createBrowserViewLink(context)
+                            browserOpening = false
+                            val link = result.getOrNull()
+                            if (link != null) {
+                                browserStatus = "Liên kết xem chỉ đọc đã được tạo, hết hạn: ${link.expiresAt}"
+                                runCatching { uriHandler.openUri(link.url) }.onFailure {
+                                    browserStatus = "Đã tạo liên kết nhưng không thể mở tự động: ${it.message}"
+                                }
+                            } else {
+                                browserStatus = result.exceptionOrNull()?.message ?: "Không thể mở desktop cloud."
+                            }
+                        }
+                    },
+                    enabled = !browserOpening && !checking,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                ) {
+                    if (browserOpening) CircularProgressIndicator(Modifier.size(16.dp), color = Cyan, strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Visibility, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (browserOpening) "Đang mở Chrome cloud..." else "Xem Chrome cloud · 10 phút")
+                }
+                Text(
+                    "Liên kết chỉ xem, tự hết hạn sau 10 phút. Người xem không thể click hay nhập liệu.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+                if (browserStatus.isNotBlank()) {
+                    Text(browserStatus, color = if (browserOpening) Muted else Cyan, fontSize = 10.sp, lineHeight = 15.sp)
                 }
             }
             if (status.isNotBlank()) {
