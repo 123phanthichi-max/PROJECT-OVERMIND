@@ -547,6 +547,10 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf("") }
     var statusGood by rememberSaveable { mutableStateOf(false) }
+    var openRouterCode by rememberSaveable { mutableStateOf("") }
+    var openRouterWorking by rememberSaveable { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     val provider = ApiProviders.byId(providerId)
     val visibleStatus = viewModel.apiTestMessage.ifBlank { status }
     val visibleStatusGood = if (viewModel.apiTestMessage.isNotBlank()) viewModel.apiTestSuccess else statusGood
@@ -660,6 +664,56 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                     )
                 )
 
+                if (providerId == "openrouter") {
+                    Surface(color = Color(0xFF17263A), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("ĐĂNG NHẬP OPENROUTER", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("Đăng nhập trên trang OpenRouter. OVERMIND không nhận mật khẩu. Mã xác nhận được trao đổi bằng PKCE; API key được mã hóa và lưu trên thiết bị.", color = Color(0xFFB6C3D8), fontSize = 11.sp, lineHeight = 16.sp)
+                            Text("Liên kết đặt sẵn giới hạn chi tiêu 0,01 USD và thời hạn 180 ngày. Hãy kiểm tra giới hạn trước khi đồng ý. Model mặc định: openrouter/free.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                            OutlinedButton(onClick = {
+                                try {
+                                    uriHandler.openUri(OpenRouterAuth.beginAuthorization(context))
+                                    status = "Đã mở OpenRouter. Đăng nhập, kiểm tra giới hạn, cấp quyền rồi sao chép mã xác nhận."
+                                    statusGood = true
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Không thể mở đăng nhập OpenRouter."
+                                    statusGood = false
+                                }
+                            }, enabled = !viewModel.apiTesting && !openRouterWorking, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)) {
+                                Icon(Icons.Rounded.OpenInBrowser, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Đăng nhập / cấp quyền trên OpenRouter")
+                            }
+                            OutlinedTextField(value = openRouterCode, onValueChange = { openRouterCode = it.trim(); status = "" }, enabled = !openRouterWorking, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Mã xác nhận OpenRouter") }, placeholder = { Text("Dán mã hiển thị sau khi cấp quyền", color = Muted) }, shape = RoundedCornerShape(12.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A), focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan))
+                            Button(onClick = {
+                                openRouterWorking = true
+                                status = "Đang xác minh mã và kết nối OpenRouter..."
+                                statusGood = true
+                                viewModel.clearApiTestResult()
+                                coroutineScope.launch {
+                                    try {
+                                        status = OpenRouterAuth.completeAuthorization(context, openRouterCode)
+                                        providerId = "openrouter"
+                                        model = "openrouter/free"
+                                        baseUrl = "https://openrouter.ai/api/v1"
+                                        hasSavedKey = ApiKeyVault.hasKey(context, "openrouter")
+                                        openRouterCode = ""
+                                        viewModel.apiKeyDraft = ""
+                                        statusGood = true
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Không thể hoàn tất đăng nhập OpenRouter."
+                                        statusGood = false
+                                    } finally {
+                                        openRouterWorking = false
+                                    }
+                                }
+                            }, enabled = openRouterCode.isNotBlank() && !openRouterWorking && !viewModel.apiTesting, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                                if (openRouterWorking) { CircularProgressIndicator(Modifier.size(17.dp), color = White, strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) } else { Icon(Icons.Rounded.VerifiedUser, null); Spacer(Modifier.width(8.dp)) }
+                                Text(if (openRouterWorking) "Đang kết nối..." else "Xác nhận mã & kết nối")
+                            }
+                        }
+                    }
+                }
                 Button(
                     onClick = {
                         try {
