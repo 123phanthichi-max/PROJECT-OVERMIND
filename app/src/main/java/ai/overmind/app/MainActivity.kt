@@ -1655,6 +1655,7 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
     ) {
         ChatTopBar(onNewChat = viewModel::startNewUserChat, canStartNewChat = !viewModel.chatBusy)
         HorizontalDivider(color = Color(0xFF202B3E), thickness = 1.dp)
+        CreditMeter(balance = viewModel.creditBalance, used = viewModel.creditsUsed)
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1804,6 +1805,41 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CreditMeter(balance: Int, used: Int) {
+    val fraction = (balance.toFloat() / 1000f).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(Color(0xFF0D1523))
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFD479), modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("CREDIT DEMO", color = Color(0xFFFFD479), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.weight(1f))
+            Text("$balance CR", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Text("Đã dùng $used", color = Muted, fontSize = 9.sp)
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth().height(5.dp)
+                .clip(CircleShape).background(Color(0xFF273248))
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(fraction).fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(Brush.horizontalGradient(listOf(Violet, Cyan)))
+            )
+        }
+        Text(
+            "1 CR / lượt Commander · 2 CR / task agent · Điểm thử nghiệm, chưa phải phí API.",
+            color = Color(0xFF75839B), fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
