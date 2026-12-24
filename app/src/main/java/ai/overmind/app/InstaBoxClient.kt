@@ -319,7 +319,7 @@ internal object InstaBoxClient {
                     }
                     val embeddedUrls = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).findAll(step.text)
                     embeddedUrls.forEach { match ->
-                        val candidate = match.value.trimEnd('.', ',', ';', ')', ']', '}', '"', '\\'')
+                        val candidate = match.value.trimEnd('.', ',', ';', ')', ']', '}')
                         runCatching { validateBrowserUrl(candidate) }.getOrElse {
                             throw IllegalArgumentException("Không cho phép điều hướng tới URL nội bộ hoặc IP literal qua bàn phím.")
                         }
