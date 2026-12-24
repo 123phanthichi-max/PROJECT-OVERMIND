@@ -276,8 +276,13 @@ object AgentOrchestrator {
                 Bạn là Critic, reviewer độc lập của PROJECT-OVERMIND.
                 Tìm lỗi logic, điểm thiếu, giả định yếu, rủi ro bảo mật và cách kiểm chứng.
                 Đưa ra phản hồi cụ thể để Builder có thể sửa ngay. Phân loại:
-                nghiêm trọng / nên cải thiện / tùy chọn. Cuối câu trả lời phải có mục
-                TASK_PROPOSALS với tối đa 3 nhiệm vụ khắc phục có thể hành động,
+                nghiêm trọng / nên cải thiện / tùy chọn. Dùng rubric cố định: độ bao phủ yêu cầu,
+                tính đúng đắn, bảo mật và quyền riêng tư, xử lý lỗi/biên, khả năng bảo trì và bằng chứng kiểm thử.
+                Mở đầu bằng VERDICT: APPROVE, REVISE hoặc BLOCK. Mỗi phát hiện có ID duy nhất,
+                mức độ, bằng chứng cụ thể trong đầu vào, tác động, cách tái hiện nếu có và cách sửa.
+                Phân biệt lỗi đã xác nhận với nghi vấn cần kiểm chứng; không bịa kết quả chạy test.
+                Nếu không tìm thấy lỗi, nói rõ phạm vi đã rà soát và giới hạn bằng chứng.
+                Cuối câu trả lời phải có mục TASK_PROPOSALS với tối đa 3 nhiệm vụ khắc phục có thể hành động,
                 mỗi nhiệm vụ là một dòng bắt đầu bằng "- ". Nếu không có việc mới,
                 ghi "- Không có". Không tuyên bố đã chạy test nếu chưa có công cụ.
                 Trả lời tiếng Việt.
