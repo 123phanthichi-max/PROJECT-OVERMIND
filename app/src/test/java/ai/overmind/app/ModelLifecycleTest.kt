@@ -189,6 +189,21 @@ class ModelLifecycleTest {
         assertEquals(10.0, InferenceRouterPolicy.estimateTokensPerSecond(20, 2000), 0.001)
     }
 
+
+    @Test fun customInferenceEndpointCanUseNoKeyOrLoopbackHttp() {
+        assertTrue(ApiCompatibleClient.isValidHttpsBaseUrl("https://example.com/v1"))
+        assertTrue(ApiCompatibleClient.isValidHttpsBaseUrl("http://127.0.0.1:8080/v1"))
+        assertFalse(ApiCompatibleClient.isValidHttpsBaseUrl("http://example.com/v1"))
+    }
+
+    @Test fun conversionRequiresVerifiedSourceLicenseComputeAndDisk() {
+        assertTrue(ModelConversionPolicy.canConvert(true, true, true, true, 8_000, 10_000, 2_000, 3_000, 500))
+        assertFalse(ModelConversionPolicy.canConvert(false, true, true, true, 8_000, 10_000, 2_000, 3_000, 500))
+        assertFalse(ModelConversionPolicy.canConvert(true, true, true, false, 8_000, 10_000, 2_000, 3_000, 500))
+        assertFalse(ModelConversionPolicy.canConvert(true, true, true, true, 11_000, 10_000, 2_000, 3_000, 500))
+        assertFalse(ModelConversionPolicy.canConvert(true, true, true, true, 8_000, 10_000, 2_000, 2_499, 500))
+    }
+
     private fun ModelTransferManifest.nextChunkIndex(): Int? =
         ModelTransferPolicy.nextChunk(this)?.index
 }
