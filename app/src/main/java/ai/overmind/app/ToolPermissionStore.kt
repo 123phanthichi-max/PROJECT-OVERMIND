@@ -13,7 +13,8 @@ object ToolPermissionStore {
         "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template",
         "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines",
         "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create",
-        "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource"
+        "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource",
+        "instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write"
     )
 
     fun isAllowed(context: Context, role: String, tool: String): Boolean {
@@ -30,6 +31,7 @@ object ToolPermissionStore {
             "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
             "web.search", "web.open" -> false
             "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource" -> false
+            "instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write" -> false
             else -> false
         }
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
