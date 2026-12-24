@@ -101,3 +101,25 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Custom endpoints permit HTTPS or loopback HTTP only; public cleartext HTTP remains blocked.
 - A conversion policy now refuses conversion unless source integrity, format support, converter availability, licence permission, estimated RAM, and output disk headroom are all confirmed.
 - This is a guard only. No GGUF conversion binary or remote conversion execution is included. The current InstaBox free machine profile is not assumed capable of converting large models.
+
+## Delivery status after Inference Router integration
+
+| Area | Status | Boundary |
+|---|---|---|
+| Hugging Face discovery and app-local download | Implemented in code | Requires device/network validation |
+| Verified local Model Library and pinning | Implemented in code | No delete or activation of a file on-device |
+| Inference endpoint probe and smoke benchmark | Implemented in code | OpenAI-compatible API; performance only, no quality score |
+| Global Custom route for agents | Implemented in code | Existing role-specific routes remain overrides |
+| Runtime process / llama.cpp server launch | Not implemented | Requires a compatible Android/native or remote runtime package and device testing |
+| GGUF conversion | Safety gate only | No converter shipped; large conversion is not assumed safe on the current InstaBox VM |
+| InstaBox-to-Hugging-Face chunk relay | Not implemented | Current official InstaBox connector supports bounded argv execution and small text file operations, not a bulk binary streaming API |
+| Hugging Face repository upload | Not implemented | Existing OAuth is read-only; do not silently expand to repository write permission |
+| Background download/transfer worker | Not implemented | Current download is coroutine-bound to the screen |
+| Automated runtime benchmark suite / quality scoring | Not implemented | Current benchmark is a single smoke request and does not score reasoning quality |
+
+## External integration blockers
+
+- The app cannot truthfully claim a model is running merely because a repository file exists. A runtime must load the exact artifact and pass a smoke request first.
+- The current InstaBox connector uses the official cloud API, with command execution and bounded text-file helpers. It does not expose a verified high-throughput binary upload/download endpoint in this project. Sending multi-gigabyte models through repeated terminal stdin calls would be inefficient and fragile, so that workaround is intentionally not used.
+- Hugging Face OAuth currently requests read-only repository scopes. Uploading or creating repositories requires a separately reviewed write-permission flow and explicit account authorization. No broader scope is requested in this change.
+- The model conversion policy is deliberately fail-closed: source verification, format support, a real converter, licence permission, measured peak RAM and output disk headroom must all be supplied before a conversion adapter may run.
