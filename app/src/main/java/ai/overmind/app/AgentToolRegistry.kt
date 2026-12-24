@@ -32,13 +32,18 @@ object AgentToolRegistry {
             "workspace.search" to """{"name":"workspace.search","description":"Search text in workspace files","arguments":{"query":"keyword"}}""",
             "workspace.write" to """{"name":"workspace.write","description":"Create a new text or Markdown file. Existing files cannot be overwritten.","arguments":{"filename":"deliverable.md","content":"file contents"}}""",
             "workspace.append" to """{"name":"workspace.append","description":"Append text to an existing workspace file without replacing its current content","arguments":{"filename":"deliverable.md","content":"additional notes"}}""",
+            "commander.plan.create" to """{"name":"commander.plan.create","description":"Save a structured mission plan in the private workspace","arguments":{"title":"Plan title","objective":"Desired outcome","steps":"1. Step one\\n2. Step two","acceptance":"Acceptance criteria"}}""",
+            "commander.checklist.create" to """{"name":"commander.checklist.create","description":"Create an actionable mission checklist","arguments":{"title":"Checklist title","items":"Item one\\nItem two"}}""",
+            "commander.risk.create" to """{"name":"commander.risk.create","description":"Record risks, impact and mitigation in a risk register","arguments":{"title":"Risk register","risks":"Risk: ...\\nImpact: ...\\nMitigation: ..."}}""",
+            "commander.handoff.create" to """{"name":"commander.handoff.create","description":"Create a structured handoff for another agent","arguments":{"recipient":"Builder","summary":"Context and completed work","next_action":"Next concrete action"}}""",
             "web.search" to """{"name":"web.search","description":"Search public web pages and return titles, snippets and source URLs","arguments":{"query":"research topic"}}""",
             "web.open" to """{"name":"web.open","description":"Open one public HTTPS source page and extract readable text","arguments":{"url":"https://example.com/article"}}"""
         )
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
                 (name !in setOf("workspace.write", "workspace.append") || role == "builder") &&
-                (name !in setOf("web.search", "web.open") || role == "researcher")
+                (name !in setOf("web.search", "web.open") || role == "researcher") &&
+                (name !in setOf("commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create") || role == "commander")
         }
         if (enabled.isEmpty()) {
             return """
@@ -65,6 +70,10 @@ object AgentToolRegistry {
             if ("workspace.append" in enabledNames) {
                 add("""Ví dụ bổ sung tệp: $MARKER{"name":"workspace.append","arguments":{"filename":"deliverable.md","content":"Ghi chú"}}""")
             }
+            if ("commander.plan.create" in enabledNames) add("""Ví dụ lập kế hoạch: $MARKER{"name":"commander.plan.create","arguments":{"title":"Kế hoạch","objective":"Mục tiêu","steps":"Bước 1\\nBước 2","acceptance":"Tiêu chí nghiệm thu"}}""")
+            if ("commander.checklist.create" in enabledNames) add("""Ví dụ checklist: $MARKER{"name":"commander.checklist.create","arguments":{"title":"Checklist","items":"Việc 1\\nViệc 2"}}""")
+            if ("commander.risk.create" in enabledNames) add("""Ví dụ sổ rủi ro: $MARKER{"name":"commander.risk.create","arguments":{"title":"Rủi ro","risks":"Rủi ro: ...; Tác động: ...; Giảm thiểu: ..."}}""")
+            if ("commander.handoff.create" in enabledNames) add("""Ví dụ bàn giao: $MARKER{"name":"commander.handoff.create","arguments":{"recipient":"Builder","summary":"Bối cảnh","next_action":"Hành động tiếp theo"}}""")
             if ("web.search" in enabledNames) {
                 add("""Ví dụ tìm web: $MARKER{"name":"web.search","arguments":{"query":"tài liệu Android official"}}""")
             }
@@ -124,6 +133,7 @@ object AgentToolRegistry {
                 "workspace.list", "workspace.read", "workspace.search" -> true
                 "workspace.write", "workspace.append" -> role == "builder"
                 "web.search", "web.open" -> role == "researcher"
+                "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
                 else -> false
             }
             if (!roleAllowed || !ToolPermissionStore.isAllowed(context, role, name)) {
@@ -138,6 +148,10 @@ object AgentToolRegistry {
                 "workspace.search" -> searchFiles(context, args.optString("query"))
                 "workspace.write" -> writeFile(context, args.optString("filename"), args.optString("content"))
                 "workspace.append" -> appendFile(context, args.optString("filename"), args.optString("content"))
+                "commander.plan.create" -> createPlan(context, args)
+                "commander.checklist.create" -> createChecklist(context, args)
+                "commander.risk.create" -> createRiskRegister(context, args)
+                "commander.handoff.create" -> createHandoff(context, args)
                 "web.search" -> AgentToolResult("web.search", true, WebResearchTool.search(args.optString("query")))
                 "web.open" -> AgentToolResult("web.open", true, WebResearchTool.openPage(args.optString("url")))
                 else -> AgentToolResult(name, false, "Công cụ không tồn tại.")
@@ -176,6 +190,54 @@ object AgentToolRegistry {
                 appendLine(rawLine)
             }
         }.trim()
+    }
+
+    private fun requiredArgument(args: JSONObject, key: String, maxLength: Int = 12000): String {
+        val value = args.optString(key).trim()
+        require(value.isNotBlank()) { "Thiếu trường bắt buộc: $key." }
+        require(value.length <= maxLength) { "Trường $key vượt giới hạn $maxLength ký tự." }
+        return value
+    }
+
+    private fun createCommanderArtifact(context: Context, prefix: String, title: String, body: String): AgentToolResult {
+        val suffix = "${System.currentTimeMillis()}-${(System.nanoTime() % 1_000_000L).toString().padStart(6, '0')}"
+        val filename = "commander-$prefix-$suffix.md"
+        return writeFile(context, filename, "# $title\n\n$body")
+    }
+
+    private fun createPlan(context: Context, args: JSONObject): AgentToolResult {
+        val title = requiredArgument(args, "title", 180)
+        val objective = requiredArgument(args, "objective", 2000)
+        val steps = requiredArgument(args, "steps", 12000)
+        val acceptance = requiredArgument(args, "acceptance", 4000)
+        return createCommanderArtifact(context, "plan", title,
+            "## Mục tiêu\n$objective\n\n## Các bước\n$steps\n\n## Tiêu chí nghiệm thu\n$acceptance")
+    }
+
+    private fun createChecklist(context: Context, args: JSONObject): AgentToolResult {
+        val title = requiredArgument(args, "title", 180)
+        val items = requiredArgument(args, "items", 12000)
+        val checklist = items.lines().filter { it.isNotBlank() }.joinToString("\n") { line ->
+            val clean = line.trim().removePrefix("- ").removePrefix("* ")
+            "- [ ] $clean"
+        }
+        require(checklist.isNotBlank()) { "Checklist cần ít nhất một mục." }
+        return createCommanderArtifact(context, "checklist", title, checklist)
+    }
+
+    private fun createRiskRegister(context: Context, args: JSONObject): AgentToolResult {
+        val title = requiredArgument(args, "title", 180)
+        val risks = requiredArgument(args, "risks", 12000)
+        return createCommanderArtifact(context, "risks", title,
+            "## Danh sách rủi ro\n$risks\n\nMỗi rủi ro cần có mức độ ảnh hưởng, khả năng xảy ra và biện pháp giảm thiểu.")
+    }
+
+    private fun createHandoff(context: Context, args: JSONObject): AgentToolResult {
+        val recipient = requiredArgument(args, "recipient", 80)
+        val summary = requiredArgument(args, "summary", 8000)
+        val nextAction = requiredArgument(args, "next_action", 2000)
+        return createCommanderArtifact(context, "handoff", "Bàn giao cho $recipient",
+            "## Người nhận\n$recipient\n\n## Bối cảnh và kết quả\n$summary\n\n## Hành động tiếp theo\n$nextAction")
     }
 
     private fun workspace(context: Context): File {
