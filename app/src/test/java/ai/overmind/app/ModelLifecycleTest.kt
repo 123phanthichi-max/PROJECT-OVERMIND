@@ -39,6 +39,15 @@ class ModelLifecycleTest {
         }
     }
 
+    @Test fun runtimeActivationRequiresVerifiedMeasuredMemoryHeadroom() {
+        val measured = ModelBenchmark("org/model", 20.0, 500, 2800, 90.0, 1)
+        assertTrue(ModelRuntimePolicy.canActivate(ModelLifecycleState.VERIFIED, measured, 4096))
+        assertFalse(ModelRuntimePolicy.canActivate(ModelLifecycleState.STAGED, measured, 4096))
+        assertFalse(ModelRuntimePolicy.canActivate(ModelLifecycleState.VERIFIED, measured, 3000))
+        assertFalse(ModelRuntimePolicy.canActivate(ModelLifecycleState.VERIFIED, null, 4096))
+        assertFalse(ModelRuntimePolicy.canActivate(ModelLifecycleState.VERIFIED, measured, 0))
+    }
+
     @Test fun promotionRequiresVerifiedChecksumAndSmokeTest() {
         assertTrue(ModelLifecyclePolicy.canPromote(ModelLifecycleState.VERIFIED, true, true))
         assertFalse(ModelLifecyclePolicy.canPromote(ModelLifecycleState.VERIFIED, false, true))
