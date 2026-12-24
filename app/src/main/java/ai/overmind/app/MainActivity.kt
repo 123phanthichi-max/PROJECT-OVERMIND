@@ -125,7 +125,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     contentColor = White,
                     tonalElevation = 0.dp
                 ) {
-                    listOf(Tab.Chat, Tab.Settings, Tab.Access).forEach { tab ->
+                    listOf(Tab.Chat, Tab.Workspace, Tab.Settings, Tab.Access).forEach { tab ->
                         val isSelected = selected == tab
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.16f else 1f,
