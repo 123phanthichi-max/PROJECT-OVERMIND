@@ -69,6 +69,7 @@ object AgentMessageBus {
         return message
     }
 
+    @Synchronized
     fun messages(context: Context, missionId: String): List<AgentBusMessage> =
         readMissionMessages(context, missionId).sortedBy { it.createdAt }
 
@@ -90,6 +91,7 @@ object AgentMessageBus {
         // Recover the most recently active mission from that legacy collection.
         val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_MESSAGES, null)
+        if (legacy.isNullOrBlank() || legacy.toByteArray(Charsets.UTF_8).size > MAX_MESSAGE_FILE_BYTES) return null
         val latestLegacyMessage = readMessages(legacy).maxByOrNull { it.createdAt }
         return latestLegacyMessage?.let { it.missionId to "" }
     }
@@ -133,7 +135,7 @@ object AgentMessageBus {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val legacy = prefs.getString(KEY_MESSAGES, null)
         if (legacy.isNullOrBlank()) return emptyList()
-        if (legacy.length > MAX_MESSAGE_FILE_BYTES) {
+        if (legacy.toByteArray(Charsets.UTF_8).size > MAX_MESSAGE_FILE_BYTES) {
             if (!prefs.contains("messages_oversize_backup")) {
                 prefs.edit().putString("messages_oversize_backup", legacy).apply()
             }
