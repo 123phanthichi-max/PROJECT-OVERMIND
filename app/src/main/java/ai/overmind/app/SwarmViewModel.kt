@@ -267,7 +267,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             outcome = storedMission?.outcome
             activeMissionName = storedMission?.outcome?.mission ?: missionName.ifBlank { "Mission chưa hoàn tất" }
             completedTaskIds = storedMission?.completedTaskIds ?: emptySet()
-            busMessages.addAll(AgentMessageBus.messages(appContext, missionId).takeLast(80))
+            busMessages.addAll(AgentMessageBus.messages(appContext, missionId).takeLast(160))
             boardTasks.addAll(
                 AgentMessageBus.ensureTasks(appContext, missionId, storedMission?.outcome?.tasks.orEmpty())
                     .map { it.copy(completed = it.id in completedTaskIds || it.completed) }
@@ -280,7 +280,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 outcome = latest.outcome
                 activeMissionName = latest.outcome.mission
                 completedTaskIds = latest.completedTaskIds
-                busMessages.addAll(AgentMessageBus.messages(appContext, latest.outcome.missionId).takeLast(80))
+                busMessages.addAll(AgentMessageBus.messages(appContext, latest.outcome.missionId).takeLast(160))
                 boardTasks.addAll(
                     AgentMessageBus.ensureTasks(appContext, latest.outcome.missionId, latest.outcome.tasks)
                         .map { it.copy(completed = it.id in latest.completedTaskIds || it.completed) }
@@ -325,7 +325,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     mission = mission,
                     onMessage = { message ->
                         busMessages.add(message)
-                        while (busMessages.size > 80) busMessages.removeAt(0)
+                        while (busMessages.size > 160) busMessages.removeAt(0)
                     }
                 ) { update ->
                     val index = stages.indexOfFirst { it.id == update.id }
@@ -367,7 +367,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         activeMissionName = stored.outcome.mission
         completedTaskIds = stored.completedTaskIds
         busMessages.clear()
-        busMessages.addAll(AgentMessageBus.messages(appContext, stored.outcome.missionId).takeLast(60))
+        busMessages.addAll(AgentMessageBus.messages(appContext, stored.outcome.missionId).takeLast(160))
         boardTasks.clear()
         boardTasks.addAll(
             AgentMessageBus.ensureTasks(appContext, stored.outcome.missionId, stored.outcome.tasks)
@@ -430,7 +430,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         boardTasks.clear()
         boardTasks.addAll(AgentMessageBus.approveTask(appContext, missionId, taskId))
         busMessages.clear()
-        busMessages.addAll(AgentMessageBus.messages(appContext, missionId).takeLast(80))
+        busMessages.addAll(AgentMessageBus.messages(appContext, missionId).takeLast(160))
         val task = boardTasks.firstOrNull { it.id == taskId }
         if (!wasApproved && task?.running == true) executeTask(task)
     }
@@ -464,7 +464,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     assignee = task.assignee,
                     onMessage = { message ->
                         busMessages.add(message)
-                        while (busMessages.size > 80) busMessages.removeAt(0)
+                        while (busMessages.size > 160) busMessages.removeAt(0)
                     },
                     onStageChanged = { stage ->
                         val index = stages.indexOfFirst { it.id == stage.id }
