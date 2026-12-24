@@ -12,34 +12,34 @@ import java.io.FileInputStream
 import java.security.MessageDigest
 import java.util.UUID
 
-enum class TransferChunkState { PENDING, INSTA_BOX_ACKNOWLEDGED }
+enum class InstaBoxStagingChunkState { PENDING, INSTA_BOX_ACKNOWLEDGED }
 
-data class ModelTransferChunk(
+data class InstaBoxStagingChunk(
     val index: Int, val offset: Long, val length: Long, val sha256: String,
-    val remotePath: String, val state: TransferChunkState = TransferChunkState.PENDING
+    val remotePath: String, val state: InstaBoxStagingChunkState = InstaBoxStagingChunkState.PENDING
 )
 
-data class ModelTransferManifest(
+data class InstaBoxStagingManifest(
     val transferId: String, val sourceName: String, val totalBytes: Long,
-    val wholeSha256: String, val chunkSizeBytes: Long, val chunks: List<ModelTransferChunk>,
+    val wholeSha256: String, val chunkSizeBytes: Long, val chunks: List<InstaBoxStagingChunk>,
     val createdAtEpochMs: Long, val completedAtEpochMs: Long? = null
 ) {
     val acknowledgedBytes: Long get() = chunks.filter {
-        it.state == TransferChunkState.INSTA_BOX_ACKNOWLEDGED
+        it.state == InstaBoxStagingChunkState.INSTA_BOX_ACKNOWLEDGED
     }.sumOf { it.length }
     val isStagedOnInstaBox: Boolean get() =
-        chunks.isNotEmpty() && chunks.all { it.state == TransferChunkState.INSTA_BOX_ACKNOWLEDGED }
+        chunks.isNotEmpty() && chunks.all { it.state == InstaBoxStagingChunkState.INSTA_BOX_ACKNOWLEDGED }
 }
 
 /** Resumable chunk staging. The original source file is never deleted by this engine. */
-object ModelTransferEngine {
+object InstaBoxStagingEngine {
     const val DEFAULT_CHUNK_SIZE_BYTES = 256L * 1024L * 1024L
     private const val MAX_CHUNK_SIZE_BYTES = 1024L * 1024L * 1024L
     private const val MANIFEST_DIR = "model-transfers"
 
     fun createManifest(
         context: Context, source: File, chunkSizeBytes: Long = DEFAULT_CHUNK_SIZE_BYTES
-    ): ModelTransferManifest {
+    ): InstaBoxStagingManifest {
         require(source.isFile && source.canRead()) { "File nguồn không tồn tại hoặc không đọc được." }
         require(source.length() > 0L) { "File nguồn đang rỗng." }
         require(chunkSizeBytes in (1L * 1024L)..MAX_CHUNK_SIZE_BYTES) {
@@ -48,7 +48,7 @@ object ModelTransferEngine {
         val id = UUID.randomUUID().toString()
         val total = source.length()
         val whole = MessageDigest.getInstance("SHA-256")
-        val chunks = mutableListOf<ModelTransferChunk>()
+        val chunks = mutableListOf<InstaBoxStagingChunk>()
         FileInputStream(source).use { input ->
             val buffer = ByteArray(1024 * 1024)
             var offset = 0L
@@ -67,12 +67,12 @@ object ModelTransferEngine {
                 }
                 val sha = digest.digest().toHex()
                 val remote = ".overmind-transfers/$id/chunks/${index.toString().padStart(6, '0')}.bin"
-                chunks += ModelTransferChunk(index, offset, length, sha, remote)
+                chunks += InstaBoxStagingChunk(index, offset, length, sha, remote)
                 offset += length
                 index++
             }
         }
-        val manifest = ModelTransferManifest(
+        val manifest = InstaBoxStagingManifest(
             id, source.name, total, whole.digest().toHex(), chunkSizeBytes,
             chunks, System.currentTimeMillis()
         )
@@ -82,8 +82,8 @@ object ModelTransferEngine {
 
     suspend fun uploadPendingChunks(
         context: Context, source: File, transferId: String,
-        onProgress: suspend (ModelTransferManifest) -> Unit = {}
-    ): ModelTransferManifest = withContext(Dispatchers.IO) {
+        onProgress: suspend (InstaBoxStagingManifest) -> Unit = {}
+    ): InstaBoxStagingManifest = withContext(Dispatchers.IO) {
         var manifest = load(context, transferId)
         require(source.isFile && source.length() == manifest.totalBytes) {
             "File nguồn không còn khớp kích thước trong manifest."
@@ -93,7 +93,7 @@ object ModelTransferEngine {
         }
         for (chunk in manifest.chunks) {
             currentCoroutineContext().ensureActive()
-            if (chunk.state == TransferChunkState.INSTA_BOX_ACKNOWLEDGED) continue
+            if (chunk.state == InstaBoxStagingChunkState.INSTA_BOX_ACKNOWLEDGED) continue
             val receipt = InstaBoxClient.uploadBinarySegment(
                 context, source, chunk.offset, chunk.length, chunk.remotePath, chunk.sha256
             )
@@ -102,7 +102,7 @@ object ModelTransferEngine {
             }
             manifest = manifest.copy(
                 chunks = manifest.chunks.map {
-                    if (it.index == chunk.index) it.copy(state = TransferChunkState.INSTA_BOX_ACKNOWLEDGED) else it
+                    if (it.index == chunk.index) it.copy(state = InstaBoxStagingChunkState.INSTA_BOX_ACKNOWLEDGED) else it
                 },
                 completedAtEpochMs = null
             )
@@ -117,7 +117,7 @@ object ModelTransferEngine {
         manifest
     }
 
-    fun load(context: Context, transferId: String): ModelTransferManifest {
+    fun load(context: Context, transferId: String): InstaBoxStagingManifest {
         require(transferId.matches(Regex("^[0-9a-fA-F-]{36}$"))) { "Transfer ID không hợp lệ." }
         val file = manifestFile(context, transferId)
         require(file.isFile) { "Không tìm thấy manifest transfer." }
@@ -126,13 +126,13 @@ object ModelTransferEngine {
         val array = json.getJSONArray("chunks")
         val chunks = (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
-            ModelTransferChunk(
+            InstaBoxStagingChunk(
                 item.getInt("index"), item.getLong("offset"), item.getLong("length"),
                 item.getString("sha256"), item.getString("remotePath"),
-                TransferChunkState.valueOf(item.getString("state"))
+                InstaBoxStagingChunkState.valueOf(item.getString("state"))
             )
         }
-        val manifest = ModelTransferManifest(
+        val manifest = InstaBoxStagingManifest(
             json.getString("transferId"), json.getString("sourceName"), json.getLong("totalBytes"),
             json.getString("wholeSha256"), json.getLong("chunkSizeBytes"), chunks,
             json.getLong("createdAtEpochMs"),
@@ -144,7 +144,7 @@ object ModelTransferEngine {
         return manifest
     }
 
-    private fun save(context: Context, manifest: ModelTransferManifest) {
+    private fun save(context: Context, manifest: InstaBoxStagingManifest) {
         require(validateManifest(manifest)) { "Không thể lưu manifest không hợp lệ." }
         val array = JSONArray()
         manifest.chunks.forEach { c ->
@@ -165,7 +165,7 @@ object ModelTransferEngine {
         check(temp.renameTo(file)) { "Không thể lưu manifest transfer." }
     }
 
-    internal fun validateManifest(m: ModelTransferManifest): Boolean {
+    internal fun validateManifest(m: InstaBoxStagingManifest): Boolean {
         if (!m.transferId.matches(Regex("^[0-9a-fA-F-]{36}$"))) return false
         if (m.sourceName.isBlank() || m.sourceName.contains('/') || m.sourceName.contains('\\')) return false
         if (m.totalBytes <= 0L || m.chunkSizeBytes !in (1L * 1024L)..MAX_CHUNK_SIZE_BYTES) return false

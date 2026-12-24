@@ -381,7 +381,7 @@ private fun InferenceRouterPanel(context: Context) {
 @Composable
 private fun ModelTransferPanel(context: Context) {
     var entries by remember { mutableStateOf(ModelLibraryStore.list(context)) }
-    var activeManifest by remember { mutableStateOf<ModelTransferManifest?>(null) }
+    var activeManifest by remember { mutableStateOf<InstaBoxStagingManifest?>(null) }
     var activeSourceSha by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Chuyển các model đã xác minh sang vùng staging InstaBox theo từng chunk.") }
@@ -417,7 +417,7 @@ private fun ModelTransferPanel(context: Context) {
                 entries.forEach { entry ->
                     val key = "transfer_${entry.sha256.lowercase()}"
                     val savedId = prefs.getString(key, null)
-                    val savedManifest = savedId?.let { runCatching { ModelTransferEngine.load(context, it) }.getOrNull() }
+                    val savedManifest = savedId?.let { runCatching { InstaBoxStagingEngine.load(context, it) }.getOrNull() }
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(entry.filename, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text(
@@ -442,14 +442,14 @@ private fun ModelTransferPanel(context: Context) {
                                                 "Không tìm thấy file model trong Model Library."
                                             }
                                             var manifest = withContext(Dispatchers.IO) {
-                                                savedId?.let { runCatching { ModelTransferEngine.load(context, it) }.getOrNull() }
+                                                savedId?.let { runCatching { InstaBoxStagingEngine.load(context, it) }.getOrNull() }
                                                     ?.takeIf { it.totalBytes == source.length() && it.wholeSha256.equals(entry.sha256, true) }
-                                                    ?: ModelTransferEngine.createManifest(context, source)
+                                                    ?: InstaBoxStagingEngine.createManifest(context, source)
                                             }
                                             if (manifest.transferId != savedId) prefs.edit().putString(key, manifest.transferId).apply()
                                             activeManifest = manifest
                                             status = "Đang chuyển các chunk sang InstaBox…"
-                                            manifest = ModelTransferEngine.uploadPendingChunks(context, source, manifest.transferId) { updated ->
+                                            manifest = InstaBoxStagingEngine.uploadPendingChunks(context, source, manifest.transferId) { updated ->
                                                 withContext(Dispatchers.Main) { activeManifest = updated }
                                             }
                                             activeManifest = manifest
@@ -479,7 +479,7 @@ private fun ModelTransferPanel(context: Context) {
             activeManifest?.let { manifest ->
                 val fraction = (manifest.acknowledgedBytes.toDouble() / manifest.totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
                 LinearProgressIndicator(progress = fraction, modifier = Modifier.fillMaxWidth())
-                Text("${manifest.chunks.count { it.state == TransferChunkState.INSTA_BOX_ACKNOWLEDGED }} / ${manifest.chunks.size} chunk · ${String.format(java.util.Locale.US, "%.1f", fraction * 100)}%", fontSize = 10.sp)
+                Text("${manifest.chunks.count { it.state == InstaBoxStagingChunkState.INSTA_BOX_ACKNOWLEDGED }} / ${manifest.chunks.size} chunk · ${String.format(java.util.Locale.US, "%.1f", fraction * 100)}%", fontSize = 10.sp)
             }
             Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
