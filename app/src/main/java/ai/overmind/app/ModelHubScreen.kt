@@ -515,18 +515,6 @@ fun ModelHubScreen(padding: PaddingValues) {
                             if (compatible.size > 30) Text("Đang hiển thị 30/${compatible.size} file phù hợp.", fontSize = 10.sp)
                         }
                     }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Xem kho") }
-                        Button(
-                            onClick = {
-                                ModelHubStore.select(context, model.id)
-                                selected = model.id
-                                status = "Đã chọn ${model.id}. Đây mới là lựa chọn model, chưa phải cài đặt."
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(if (selected == model.id) "Đang chọn" else "Chọn model") }
-                    }
                 }
             }
         }
