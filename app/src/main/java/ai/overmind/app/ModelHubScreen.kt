@@ -295,7 +295,7 @@ private fun InferenceRouterPanel(context: Context) {
                         status = "Đang kiểm tra endpoint…"
                         scope.launch {
                             runCatching {
-                                InferenceRouter.probe(InferenceEndpointConfig(endpoint, modelId.ifBlank { "probe" }))
+                                InferenceRouter.probe(context, InferenceEndpointConfig(endpoint, modelId.ifBlank { "probe" }))
                             }.onSuccess { result ->
                                 probePassed = result.reachable
                                 modelOptions = result.models
@@ -324,7 +324,7 @@ private fun InferenceRouterPanel(context: Context) {
                                 val memory = ActivityManager.MemoryInfo()
                                 manager.getMemoryInfo(memory)
                                 val availableMb = memory.availMem / (1024L * 1024L)
-                                InferenceRouter.benchmark(InferenceEndpointConfig(endpoint, modelId), availableMb)
+                                InferenceRouter.benchmark(context, InferenceEndpointConfig(endpoint, modelId), availableMb)
                             }.onSuccess { result ->
                                 val response = result.first
                                 val record = result.second
