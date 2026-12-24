@@ -81,6 +81,7 @@ object InferenceRouterStore {
     fun activate(context: Context, config: InferenceEndpointConfig, probePassed: Boolean, benchmarkPassed: Boolean) {
         require(InferenceRouterPolicy.canActivate(probePassed, benchmarkPassed, config.modelId))
         saveConfig(context, config)
+        ApiConfigStore.save(context, "custom", config.modelId, config.baseUrl)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_ACTIVE, "${config.baseUrl.trim().trimEnd('/') }|${config.modelId.trim()}")
             .apply()
@@ -165,15 +166,15 @@ object InferenceRouter {
                 setRequestProperty("User-Agent", "PROJECT-OVERMIND/InferenceRouter")
             }
             try {
-                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val started = SystemClock.elapsedRealtime()
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
-                val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
                 if (code !in 200..299) {
                     val detail = connection.errorStream?.bufferedReader()?.use { it.readText().take(500) }.orEmpty()
                     error("Inference endpoint trả HTTP $code. $detail")
                 }
                 val body = connection.inputStream.bufferedReader().use { it.readText().take(1_000_000) }
+                val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
                 val json = JSONObject(body)
                 val choice = json.optJSONArray("choices")?.optJSONObject(0)
                     ?: error("Endpoint không trả về choices.")
