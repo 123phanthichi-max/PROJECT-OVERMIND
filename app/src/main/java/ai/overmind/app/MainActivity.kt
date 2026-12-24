@@ -646,7 +646,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
             }
         }
         Text(
-            "Commander điều phối các lượt gọi; Researcher và Builder có thể chạy song song, sau đó Critic phản biện và Builder sửa đổi. Web và Workspace dùng công cụ riêng theo quyền đã cấp. Terminal chưa được triển khai.",
+            "Commander lập kế hoạch và đề xuất chủ sở hữu task; Orchestrator thực hiện quy trình 6 lượt đã cấu hình. Researcher và Builder chạy song song, sau đó Critic phản biện, Builder sửa đổi và Commander tổng hợp. Task bổ sung cần bạn duyệt. Web và Workspace chịu quyền riêng. Terminal chưa được triển khai.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
         Spacer(Modifier.height(10.dp))
@@ -1135,7 +1135,7 @@ private fun SwarmScreen(
                             Text("Đề xuất task", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text("Khi Commander duyệt, agent được gọi bằng model đã cấu hình. Task chỉ tự hoàn thành khi agent trả kết quả; task lỗi có thể chạy lại.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                    Text("Khi bạn duyệt, Orchestrator gọi đúng agent bằng model đã cấu hình. Task chỉ tự hoàn thành khi agent trả kết quả; task lỗi có thể chạy lại.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                 }
             }
         }
