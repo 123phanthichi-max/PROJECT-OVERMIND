@@ -147,7 +147,7 @@ object HuggingFaceAuth {
             try {
                 while (System.currentTimeMillis() < deadline) {
                     delay(interval * 1000L)
-                    val response = runCatching {
+                    val response = try {
                         formPost(
                             TOKEN_ENDPOINT,
                             mapOf(
@@ -156,13 +156,13 @@ object HuggingFaceAuth {
                                 "client_id" to OAUTH_CLIENT_ID
                             )
                         )
-                    }.getOrElse { error ->
+                    } catch (error: Exception) {
                         val message = error.message.orEmpty()
                         when {
-                            message.contains("authorization_pending", true) -> return@withContextPending
+                            message.contains("authorization_pending", true) -> continue
                             message.contains("slow_down", true) -> {
                                 interval = (interval + 5).coerceAtMost(30)
-                                return@withContextPending
+                                continue
                             }
                             else -> throw error
                         }
