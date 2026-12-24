@@ -102,7 +102,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @Composable
 private fun OvermindApp(swarmViewModel: SwarmViewModel) {
-    var selected by rememberSaveable { mutableStateOf(Tab.Home) }
+    var selected by rememberSaveable { mutableStateOf(Tab.Chat) }
     var prompt by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -125,7 +125,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     contentColor = White,
                     tonalElevation = 0.dp
                 ) {
-                    Tab.entries.forEach { tab ->
+                    listOf(Tab.Chat, Tab.Settings).forEach { tab ->
                         val isSelected = selected == tab
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.16f else 1f,
