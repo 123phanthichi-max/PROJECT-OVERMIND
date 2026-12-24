@@ -365,8 +365,13 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             errorMessage = "Không thể xóa mission khi agent vẫn đang thực thi task."
             return
         }
-        MissionStore.delete(appContext, missionId)
-        AgentMessageBus.deleteMission(appContext, missionId)
+        try {
+            AgentMessageBus.deleteMission(appContext, missionId)
+            MissionStore.delete(appContext, missionId)
+        } catch (error: Exception) {
+            errorMessage = error.message ?: "Không thể xóa mission an toàn."
+            return
+        }
         missionHistory.removeAll { it.outcome.missionId == missionId }
         if (outcome?.missionId == missionId) {
             outcome = null
