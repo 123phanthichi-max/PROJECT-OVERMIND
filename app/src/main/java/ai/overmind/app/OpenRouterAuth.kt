@@ -85,9 +85,17 @@ object OpenRouterAuth {
                 val status = connection.responseCode
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                 val body = stream?.use { input ->
-                    val bytes = input.readNBytes(128 * 1024 + 1)
-                    require(bytes.size <= 128 * 1024) { "OpenRouter trả về phản hồi quá lớn." }
-                    String(bytes, Charsets.UTF_8)
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (total <= 128 * 1024) {
+                        val count = input.read(buffer, 0, minOf(buffer.size, 128 * 1024 + 1 - total))
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        total += count
+                    }
+                    require(total <= 128 * 1024) { "OpenRouter trả về phản hồi quá lớn." }
+                    String(output.toByteArray(), Charsets.UTF_8)
                 }.orEmpty()
                 val json = if (body.isBlank()) JSONObject() else JSONObject(body)
                 if (status !in 200..299) {
@@ -129,10 +137,7 @@ object OpenRouterAuth {
             val status = connection.responseCode
             if (status !in 200..299) {
                 val stream = connection.errorStream
-                val body = stream?.use { input ->
-                    val bytes = input.readNBytes(16 * 1024 + 1)
-                    String(bytes.copyOf(minOf(bytes.size, 16 * 1024)), Charsets.UTF_8)
-                }.orEmpty()
+                val body = stream?.bufferedReader()?.use { it.readText().take(16 * 1024) }.orEmpty()
                 val detail = runCatching {
                     JSONObject(body).optJSONObject("error")?.optString("message")
                 }.getOrNull()
@@ -154,19 +159,21 @@ object OpenRouterAuth {
             .apply()
     }
 
-    private fun loadVerifier(context: Context): String? = runCatching {
-        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(VERIFIER_KEY, null) ?: return null
-        val packed = Base64.decode(encoded, Base64.NO_WRAP)
-        require(packed.size > 12)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            getOrCreateKey(),
-            GCMParameterSpec(128, packed.copyOfRange(0, 12))
-        )
-        String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
-    }.getOrNull()
+    private fun loadVerifier(context: Context): String? {
+        return runCatching {
+            val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(VERIFIER_KEY, null) ?: return@runCatching null
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            require(packed.size > 12)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateKey(),
+                GCMParameterSpec(128, packed.copyOfRange(0, 12))
+            )
+            String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+        }.getOrNull()
+    }
 
     private fun clearVerifier(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
