@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -43,10 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -804,13 +805,11 @@ private fun BouncyButton(
     Button(
         onClick = onClick,
         modifier = modifier
+            .shadow(if (enabled) 9.dp else 0.dp, shape)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 translationY = if (pressed) 1.5.dp.toPx() else 0f
-                shadowElevation = if (enabled) 12.dp.toPx() else 0f
-                this.shape = shape
-                clip = true
             }
             .border(1.dp, Color.White.copy(alpha = glow), shape),
         enabled = enabled,
