@@ -407,16 +407,40 @@ private fun HomeScreen(
 
 @Composable
 private fun AgentCard(tag: String, name: String, status: String, accent: Color, icon: ImageVector, modifier: Modifier = Modifier) {
-    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = modifier) {
+    val active = status == "Working" || status == "Orchestrating"
+    val pulse = rememberInfiniteTransition(label = "agent-card-$name")
+    val halo by pulse.animateFloat(
+        initialValue = 0.32f,
+        targetValue = if (active) 0.95f else 0.48f,
+        animationSpec = infiniteRepeatable(tween(if (active) 850 else 2200), RepeatMode.Reverse),
+        label = "agent-halo-$name"
+    )
+    val dotColor = when (status) {
+        "Orchestrating", "Completed" -> Green
+        "Working" -> Cyan
+        "Failed" -> Color(0xFFFF8585)
+        else -> Color(0xFF64728A)
+    }
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier
+            .border(1.dp, accent.copy(alpha = if (active) halo * 0.55f else 0.22f), RoundedCornerShape(18.dp))
+            .animateContentSize()
+    ) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.24f), accent.copy(alpha = 0.07f)))),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(icon, null, tint = accent, modifier = Modifier.size(19.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(6.dp).background(when (status) { "Orchestrating", "Completed" -> Green; "Working" -> Cyan; "Failed" -> Color(0xFFFF8585); else -> Color(0xFF64728A) }, CircleShape))
+                Box(Modifier.size(if (active) 8.dp else 6.dp).background(dotColor.copy(alpha = if (active) halo else 1f), CircleShape))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(tag, color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(name, color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(status, color = accent, fontSize = 10.sp)
@@ -427,10 +451,21 @@ private fun AgentCard(tag: String, name: String, status: String, accent: Color, 
 
 @Composable
 private fun MetricCard(label: String, value: String, note: String, modifier: Modifier = Modifier) {
-    Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = modifier) {
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .border(1.dp, Color(0xFF34415B).copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+            .animateContentSize()
+    ) {
         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(label, color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, color = White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            AnimatedContent(targetState = value, transitionSpec = {
+                (fadeIn(tween(180)) + scaleIn(initialScale = 0.88f, animationSpec = spring(stiffness = 360f))) togetherWith
+                    (fadeOut(tween(100)) + scaleOut(targetScale = 1.08f, animationSpec = tween(100)))
+            }, label = "metric-$label") { shown ->
+                Text(shown, color = White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            }
             Text(note, color = Muted, fontSize = 8.sp, maxLines = 2)
         }
     }
@@ -438,9 +473,22 @@ private fun MetricCard(label: String, value: String, note: String, modifier: Mod
 
 @Composable
 private fun SectionHeader(title: String, action: String, icon: ImageVector) {
+    val transition = rememberInfiniteTransition(label = "section-accent-$title")
+    val alpha by transition.animateFloat(
+        initialValue = 0.62f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
+        label = "section-alpha-$title"
+    )
     Row(Modifier.fillMaxWidth().padding(bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Violet, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(7.dp))
+        Box(
+            Modifier.size(25.dp).clip(RoundedCornerShape(8.dp))
+                .background(Violet.copy(alpha = 0.10f + alpha * 0.07f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, tint = Violet.copy(alpha = alpha), modifier = Modifier.size(15.dp))
+        }
+        Spacer(Modifier.width(8.dp))
         Text(title, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         Spacer(Modifier.weight(1f))
         Text(action, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
@@ -1067,7 +1115,7 @@ private fun SwarmScreen(
                 busMessages.takeLast(12).forEach { message ->
                     AnimatedVisibility(
                         visible = true,
-                        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 5 })
+                        enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.965f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 300f)) + slideInVertically(initialOffsetY = { it / 7 }, animationSpec = tween(280))
                     ) {
                         Surface(
                             color = if (message.sender == "User") Color(0xFF292544) else Panel,
