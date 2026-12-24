@@ -114,6 +114,7 @@ internal object InstaBoxClient {
         .readTimeout(610, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
         .build()
 
     internal fun validateArgv(argv: List<String>): List<String> {
@@ -141,6 +142,13 @@ internal object InstaBoxClient {
             )) { "Git subcommand này chưa được cho phép." }
         }
         return argv
+    }
+
+    private fun validateWorkspaceFilePath(raw: String): String {
+        require(raw.isNotBlank() && raw.length <= 1024 && !raw.contains('\u0000')) {
+            "Đường dẫn tệp không hợp lệ."
+        }
+        return raw
     }
 
     internal fun normalizeWorkspaceCwd(raw: String): String {
@@ -223,6 +231,7 @@ internal object InstaBoxClient {
     }
 
     suspend fun listFiles(context: Context, relativePath: String = "."): InstaBoxToolOutput {
+        val safePath = validateWorkspaceFilePath(relativePath)
         val script = """
             import json, os, pathlib
             root = pathlib.Path('/data/home/project').resolve()
@@ -231,6 +240,8 @@ internal object InstaBoxClient {
             if not target.is_dir(): raise SystemExit('not_a_directory')
             rows = []
             for base, dirs, files in os.walk(target):
+                depth = len(pathlib.Path(base).relative_to(target).parts)
+                if depth >= 4: dirs[:] = []
                 dirs[:] = [d for d in dirs if d not in {'.git','.venv','node_modules','.gradle','__pycache__'}]
                 for name in files:
                     p = pathlib.Path(base) / name
@@ -242,10 +253,11 @@ internal object InstaBoxClient {
                 if len(rows) >= $MAX_LIST_ENTRIES: break
             print(json.dumps({'files': rows, 'truncated': len(rows) >= $MAX_LIST_ENTRIES}, ensure_ascii=False))
         """.trimIndent()
-        return runInternalPython(context, script, listOf(relativePath))
+        return runInternalPython(context, script, listOf(safePath))
     }
 
     suspend fun readFile(context: Context, relativePath: String): InstaBoxToolOutput {
+        val safePath = validateWorkspaceFilePath(relativePath)
         val script = """
             import hashlib, json, pathlib, sys
             root = pathlib.Path('/data/home/project').resolve()
@@ -257,7 +269,7 @@ internal object InstaBoxClient {
             text = data.decode('utf-8')
             print(json.dumps({'path': p.relative_to(root).as_posix(), 'sha256': hashlib.sha256(data).hexdigest(), 'content': text}, ensure_ascii=False))
         """.trimIndent()
-        return runInternalPython(context, script, listOf(relativePath))
+        return runInternalPython(context, script, listOf(safePath))
     }
 
     suspend fun writeFile(
@@ -266,6 +278,7 @@ internal object InstaBoxClient {
         content: String,
         expectedSha256: String
     ): InstaBoxToolOutput {
+        val safePath = validateWorkspaceFilePath(relativePath)
         require(content.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Tệp vượt giới hạn 32 KiB." }
         require(expectedSha256 == "NEW" || expectedSha256.matches(Regex("^[a-fA-F0-9]{64}$"))) {
             "expected_sha256 phải là NEW hoặc SHA-256 của bản đã đọc."
@@ -295,7 +308,7 @@ internal object InstaBoxClient {
                 if os.path.exists(tmp): os.unlink(tmp)
             print(json.dumps({'path': p.relative_to(root).as_posix(), 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}))
         """.trimIndent()
-        return runInternalPython(context, script, listOf(relativePath, encoded, expectedSha256))
+        return runInternalPython(context, script, listOf(safePath, encoded, expectedSha256))
     }
 
     private suspend fun runInternalPython(
