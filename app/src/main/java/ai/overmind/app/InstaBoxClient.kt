@@ -98,6 +98,7 @@ internal object InstaBoxClient {
     private const val API_BASE = "https://api.instabox.sh"
     const val WORKSPACE_ROOT = "/data/home/project"
     private const val MAX_OUTPUT_CHARS = 48 * 1024
+    private const val MAX_API_RESPONSE_BYTES = 3 * 1024 * 1024
     private const val MAX_FILE_BYTES = 32 * 1024
     private const val MAX_LIST_ENTRIES = 100
     private val allowedExecutables = setOf(
@@ -374,7 +375,7 @@ internal object InstaBoxClient {
             .callTimeout(timeoutSeconds.toLong(), TimeUnit.SECONDS)
             .build()
         client.newCall(builder.build()).execute().use { response ->
-            val body = readLimited(response.body?.byteStream(), 128 * 1024)
+            val body = readLimited(response.body?.byteStream(), MAX_API_RESPONSE_BYTES)
             if (!response.isSuccessful) {
                 val detail = runCatching { JSONObject(body).optString("message") }.getOrDefault("")
                 error("InstaBox HTTP ${response.code}: ${detail.ifBlank { body.take(500).ifBlank { "request_failed" } }}")
