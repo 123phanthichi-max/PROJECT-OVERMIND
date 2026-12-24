@@ -1826,7 +1826,7 @@ private fun ChatTopBar(onNewChat: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).background(Cyan, CircleShape))
                 Spacer(Modifier.width(6.dp))
-                Text("Private user chat · separate from agent room", color = Muted, fontSize = 10.sp)
+                Text("Một cuộc trò chuyện · cả đội AI phía sau", color = Muted, fontSize = 10.sp)
             }
         }
         IconButton(onClick = onNewChat) {
