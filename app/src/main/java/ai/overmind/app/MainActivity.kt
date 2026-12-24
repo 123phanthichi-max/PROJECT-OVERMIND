@@ -1618,7 +1618,7 @@ private fun InstaBoxConnectionCard() {
                 Text(status, color = if (statusGood) Green else if (checking) Muted else Color(0xFFFFA0A0), fontSize = 10.sp, lineHeight = 15.sp)
             }
             Text(
-                "API key được mã hóa bằng Android Keystore và chỉ gửi tới api.instabox.sh. Lệnh của Builder chỉ chạy trong VM, trong /data/home/project; không truy cập tệp điện thoại. Không chia sẻ key trong chat.",
+                "Tạo API key có scope machines:read và machines:write. API key được mã hóa bằng Android Keystore và chỉ gửi tới api.instabox.sh. Lệnh của Builder chỉ chạy trong VM, trong /data/home/project; không truy cập tệp điện thoại. Không chia sẻ key trong chat.",
                 color = Muted, fontSize = 9.sp, lineHeight = 14.sp
             )
         }
