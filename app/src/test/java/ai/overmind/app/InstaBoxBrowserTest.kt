@@ -86,6 +86,31 @@ class InstaBoxBrowserTest {
     }
 
     @Test
+    fun blocksHighImpactBrowserInteractions() {
+        val steps = JSONArray().put(
+            JSONObject().put("tool", "click_element")
+                .put("args", JSONObject().put("role", "button").put("name", "Submit payment"))
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.validateRunSteps(
+                JSONObject().put("pid", 1).put("window_id", 2).put("steps", steps)
+            )
+        }
+    }
+
+    @Test
+    fun allowsOrdinarySearchText() {
+        val steps = JSONArray().put(
+            JSONObject().put("tool", "type_text")
+                .put("args", JSONObject().put("text", "weather forecast in Hanoi"))
+        )
+        val safe = InstaBoxClient.validateRunSteps(
+            JSONObject().put("pid", 1).put("window_id", 2).put("steps", steps)
+        )
+        assertEquals(1, safe.getJSONArray("steps").length())
+    }
+
+    @Test
     fun acceptsBoundedWatchLoop() {
         InstaBoxClient.validateWatchBounds(60, 15)
     }
