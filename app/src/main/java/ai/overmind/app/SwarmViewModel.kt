@@ -198,6 +198,15 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     fun createAgentFromTask(task: String) {
         val request = task.trim().take(6000)
         if (request.isBlank() || agentFactoryBusy) return
+        refreshCreditMeter()
+        if (creditBalance < 50) {
+            agentFactoryStatus = "Không đủ 50 CR. Chưa gọi model và chưa tạo agent."
+            return
+        }
+        if (agentVault.size >= 30) {
+            agentFactoryStatus = "Agent Vault đã đạt giới hạn 30 chuyên gia."
+            return
+        }
         agentFactoryBusy = true
         agentFactoryStatus = "Commander đang thiết kế chuyên gia..."
         viewModelScope.launch {
