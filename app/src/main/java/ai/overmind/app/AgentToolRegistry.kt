@@ -95,8 +95,10 @@ object AgentToolRegistry {
 
         return try {
             val request = JSONObject(requestLine.removePrefix(MARKER).trim())
-            val name = request.optString("name")
-            val args = request.optJSONObject("arguments") ?: JSONObject()
+            val name = request.optString("name").trim()
+            require(name.isNotBlank()) { "Tên công cụ đang trống." }
+            val args = request.optJSONObject("arguments")
+                ?: error("Arguments phải là một JSON object hợp lệ.")
             val roleAllowed = when (name) {
                 "workspace.list", "workspace.read", "workspace.search" -> true
                 "workspace.write", "workspace.append" -> role == "builder"
