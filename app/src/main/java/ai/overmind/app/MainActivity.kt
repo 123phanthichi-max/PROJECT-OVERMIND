@@ -530,6 +530,11 @@ private fun ActivityRow(title: String, detail: String, time: String, accent: Col
 private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
     val context = LocalContext.current
     val initialProvider = ApiConfigStore.providerId(context)
+    var failoverProviderId by rememberSaveable { mutableStateOf(initialProvider) }
+    var failoverModel by rememberSaveable { mutableStateOf(ApiConfigStore.modelFor(context, initialProvider)) }
+    var failoverMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var failoverRoutes by remember { mutableStateOf(ModelFailoverStore.get(context)) }
+    var failoverStatus by rememberSaveable { mutableStateOf("") }
     var providerId by rememberSaveable { mutableStateOf(initialProvider) }
     var model by rememberSaveable { mutableStateOf(ApiConfigStore.model(context)) }
     var baseUrl by rememberSaveable { mutableStateOf(ApiConfigStore.baseUrlFor(context, initialProvider)) }
@@ -753,6 +758,108 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 Text(
                     "Bản này hỗ trợ API tương thích OpenAI Chat Completions: OpenAI, OpenRouter, DeepSeek, Groq và endpoint tùy chỉnh. Nhà cung cấp khác cần adapter riêng.",
                     color = Muted, fontSize = 10.sp, lineHeight = 16.sp
+                )
+            }
+        }
+
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SwapHoriz, null, tint = Cyan, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("MODEL FAILOVER", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${failoverRoutes.size}/10", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Tự chuyển theo thứ tự khi model chính gặp lỗi quota, rate limit hoặc máy chủ tạm thời. Bạn tự thêm, xóa và sắp xếp model dự phòng.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Box {
+                    OutlinedButton(
+                        onClick = { failoverMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
+                    ) {
+                        Text(ApiProviders.byId(failoverProviderId).label, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                        Icon(Icons.Rounded.ExpandMore, null, tint = Violet)
+                    }
+                    DropdownMenu(expanded = failoverMenuExpanded, onDismissRequest = { failoverMenuExpanded = false }) {
+                        ApiProviders.all.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    failoverProviderId = option.id
+                                    failoverModel = ApiConfigStore.modelFor(context, option.id)
+                                    failoverMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = failoverModel,
+                    onValueChange = { failoverModel = it; failoverStatus = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Model ID dự phòng") },
+                    placeholder = { Text("Ví dụ: openai/gpt-4o-mini") },
+                    shape = RoundedCornerShape(11.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A),
+                        focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan
+                    )
+                )
+                Button(
+                    onClick = {
+                        try {
+                            failoverRoutes = ModelFailoverStore.add(
+                                context,
+                                AgentModelRoute(failoverProviderId, failoverModel)
+                            )
+                            failoverStatus = "Đã thêm model dự phòng."
+                        } catch (error: Exception) {
+                            failoverStatus = error.message ?: "Không thể thêm model."
+                        }
+                    },
+                    enabled = failoverModel.isNotBlank() && failoverRoutes.size < 10,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(11.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet)
+                ) {
+                    Icon(Icons.Rounded.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Thêm model dự phòng")
+                }
+                if (failoverRoutes.isEmpty()) {
+                    Text("Chưa có model dự phòng. Model chính sẽ tiếp tục được dùng như bình thường.", color = Muted, fontSize = 10.sp)
+                } else {
+                    failoverRoutes.forEachIndexed { index, item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("${index + 1}. ${item.model}", color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(ApiProviders.byId(item.providerId).label + if (ApiKeyVault.hasKey(context, item.providerId)) " · Có API key" else " · Chưa có API key", color = Muted, fontSize = 9.sp)
+                            }
+                            IconButton(onClick = { failoverRoutes = ModelFailoverStore.move(context, index, -1) }, enabled = index > 0) {
+                                Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = if (index > 0) Cyan else Muted)
+                            }
+                            IconButton(onClick = { failoverRoutes = ModelFailoverStore.move(context, index, 1) }, enabled = index < failoverRoutes.lastIndex) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = if (index < failoverRoutes.lastIndex) Cyan else Muted)
+                            }
+                            IconButton(onClick = { failoverRoutes = ModelFailoverStore.remove(context, index) }) {
+                                Icon(Icons.Rounded.DeleteOutline, "Remove", tint = Color(0xFFFF8B8B))
+                            }
+                        }
+                        if (index < failoverRoutes.lastIndex) HorizontalDivider(color = Color(0xFF263247))
+                    }
+                }
+                if (failoverStatus.isNotBlank()) {
+                    Text(failoverStatus, color = if (failoverStatus.startsWith("Đã")) Green else Color(0xFFFFA0A0), fontSize = 10.sp)
+                }
+                Text(
+                    "Chỉ model có API key đã lưu mới được thử. Lỗi xác thực hoặc yêu cầu sai sẽ dừng, không tự chuyển model; quota/rate limit và lỗi máy chủ tạm thời mới kích hoạt failover.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
             }
         }
