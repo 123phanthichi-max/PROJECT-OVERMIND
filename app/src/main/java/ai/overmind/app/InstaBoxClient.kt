@@ -112,6 +112,8 @@ object InstaBoxClient {
         .connectTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .readTimeout(610, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     internal fun validateArgv(argv: List<String>): List<String> {
@@ -206,7 +208,7 @@ object InstaBoxClient {
                 if (stderr.isNotBlank()) append("\nSTDERR:\n").append(stderr)
                 if (stdout.isBlank() && stderr.isBlank()) append("\nKhông có output.")
             }
-            InstaBoxToolOutput(exitCode == 0 && !timedOut, output)
+            InstaBoxToolOutput(exitCode == 0 && !timedOut && !truncated, output)
         } catch (error: Exception) {
             InstaBoxToolOutput(false, safeError(error))
         }
