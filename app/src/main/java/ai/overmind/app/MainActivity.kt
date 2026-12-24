@@ -504,8 +504,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                         try {
                             ApiConfigStore.save(context, providerId, model, baseUrl)
                             viewModel.clearApiTestResult()
-                            viewModel.clearApiTestResult()
-                        if (viewModel.apiKeyDraft.isNotBlank()) {
+                            if (viewModel.apiKeyDraft.isNotBlank()) {
                                 ApiKeyVault.save(context, providerId, viewModel.apiKeyDraft.trim())
                                 viewModel.apiKeyDraft = ""
                             }
@@ -528,6 +527,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
 
                 OutlinedButton(
                     onClick = {
+                        viewModel.clearApiTestResult()
                         if (viewModel.apiKeyDraft.isNotBlank()) {
                             try {
                                 ApiKeyVault.save(context, providerId, viewModel.apiKeyDraft.trim())
