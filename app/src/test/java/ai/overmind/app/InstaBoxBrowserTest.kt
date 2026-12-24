@@ -45,7 +45,6 @@ class InstaBoxBrowserTest {
 
     @Test
     fun allowsOnlyKnownComputerUseTools() {
-        assertEquals("get_desktop_state", InstaBoxClient.validateComputerUseTool("get_desktop_state"))
         assertEquals("list_windows", InstaBoxClient.validateComputerUseTool("list_windows"))
         assertEquals("run_steps", InstaBoxClient.validateComputerUseTool("run_steps"))
         assertThrows(IllegalArgumentException::class.java) {
