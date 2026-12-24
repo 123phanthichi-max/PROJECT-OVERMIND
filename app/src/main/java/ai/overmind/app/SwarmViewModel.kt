@@ -95,6 +95,39 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     var chatDraft by mutableStateOf("")
     // In-memory only: survives tab changes through the ViewModel, never enters saved state.
     var apiKeyDraft by mutableStateOf("")
+    var apiTesting by mutableStateOf(false)
+        private set
+    var apiTestMessage by mutableStateOf("")
+        private set
+    var apiTestSuccess by mutableStateOf(false)
+        private set
+
+    fun clearApiTestResult() {
+        if (!apiTesting) {
+            apiTestMessage = ""
+            apiTestSuccess = false
+        }
+    }
+
+    fun testApiConnection() {
+        if (apiTesting) return
+        apiTesting = true
+        apiTestMessage = "Đang kiểm tra endpoint /models..."
+        apiTestSuccess = false
+        viewModelScope.launch {
+            try {
+                val result = ApiCompatibleClient.testConnection(appContext)
+                apiTestSuccess = result.isSuccess
+                apiTestMessage = result.fold(
+                    { it },
+                    { it.message ?: "Không thể kết nối API." }
+                )
+            } finally {
+                apiTesting = false
+            }
+        }
+    }
+
     var chatBusy by mutableStateOf(false)
         private set
 
