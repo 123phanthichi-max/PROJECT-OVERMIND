@@ -197,8 +197,14 @@ object ModelHubStore {
         require(repo.matches(Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))) {
             "Model ID không hợp lệ."
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_SELECTED, repo).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit().putString(KEY_SELECTED, repo)
+        if (prefs.getString(KEY_SELECTED, "") != repo) {
+            editor.remove(KEY_SELECTED_FILE)
+                .remove(KEY_SELECTED_FILE_SHA)
+                .remove(KEY_SELECTED_FILE_SIZE)
+        }
+        editor.apply()
     }
 }
 
@@ -541,8 +547,16 @@ fun ModelHubScreen(padding: PaddingValues) {
                         ) { Text("Xem kho") }
                         Button(
                             onClick = {
+                                val changedRepo = selected != model.id
                                 ModelHubStore.select(context, model.id)
                                 selected = model.id
+                                if (changedRepo) {
+                                    selectedFile = ""
+                                    selectedFileSize = null
+                                    selectedFileSha = ""
+                                    downloadProgress = null
+                                    downloadStatus = "Hãy chọn file của repository mới."
+                                }
                                 status = "Đã chọn kho ${model.id}. Hãy chọn file cụ thể trước khi tải."
                             },
                             modifier = Modifier.weight(1f)
