@@ -57,6 +57,18 @@ internal object CreditStore {
             .apply()
         return nextBalance to nextUsed
     }
+
+    @Synchronized
+    fun chargeExact(context: Context, amount: Int): Boolean {
+        val safeAmount = amount.coerceAtLeast(0)
+        val (balance, used) = snapshot(context)
+        if (balance < safeAmount) return false
+        val nextUsed = (used.toLong() + safeAmount.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_BALANCE, balance - safeAmount)
+            .putInt(KEY_USED, nextUsed)
+            .commit()
+    }
 }
 
 private object UserChatStore {
@@ -170,6 +182,91 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         val snapshot = CreditStore.snapshot(appContext)
         creditBalance = snapshot.first
         creditsUsed = snapshot.second
+    }
+
+    val agentVault = mutableStateListOf<AgentDefinition>()
+    var agentFactoryBusy by mutableStateOf(false)
+        private set
+    var agentFactoryStatus by mutableStateOf("")
+        private set
+
+    fun insertAgentMention(agent: AgentDefinition) {
+        val mention = "@${agent.name}"
+        chatDraft = if (chatDraft.isBlank()) "$mention " else chatDraft.trimEnd() + " $mention "
+    }
+
+    fun createAgentFromTask(task: String) {
+        val request = task.trim().take(6000)
+        if (request.isBlank() || agentFactoryBusy) return
+        agentFactoryBusy = true
+        agentFactoryStatus = "Commander đang thiết kế chuyên gia..."
+        viewModelScope.launch {
+            try {
+                val route = AgentRouteStore.get(appContext, "commander")
+                val raw = ApiCompatibleClient.chat(
+                    context = appContext,
+                    history = listOf("user" to request),
+                    systemPrompt = """
+                        Bạn là Dynamic Agent Factory của PROJECT-OVERMIND.
+                        Tạo một chuyên gia AI hẹp, hữu ích và an toàn dựa trên mục tiêu người dùng.
+                        Chỉ trả về một JSON object hợp lệ, không markdown:
+                        {"name":"Tên ngắn","description":"Năng lực và phạm vi","systemPrompt":"Chỉ dẫn hệ thống đầy đủ"}
+                        Không yêu cầu API key, thông tin bí mật, quyền truy cập thiết bị hoặc quyền thực thi công cụ.
+                        Chuyên gia chỉ được tư vấn và phân tích trong hội thoại, không tự tuyên bố đã thao tác.
+                        Tên tối đa 32 ký tự; description tối đa 240 ký tự; systemPrompt tối đa 6000 ký tự.
+                        Chỉ dẫn phải từ chối yêu cầu nguy hiểm, bất hợp pháp hoặc xâm phạm riêng tư.
+                    """.trimIndent(),
+                    route = route
+                )
+                val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                val first = cleaned.indexOf('{')
+                val last = cleaned.lastIndexOf('}')
+                require(first >= 0 && last > first) { "Factory không trả về JSON hợp lệ." }
+                val json = JSONObject(cleaned.substring(first, last + 1))
+                val definition = AgentDefinition(
+                    id = java.util.UUID.randomUUID().toString(),
+                    name = json.optString("name").trim().take(32),
+                    description = json.optString("description").trim().take(240),
+                    systemPrompt = json.optString("systemPrompt").trim().take(6000),
+                    providerId = route.providerId,
+                    model = route.model,
+                    createdAt = System.currentTimeMillis()
+                )
+                require(definition.name.isNotBlank() && definition.description.isNotBlank() &&
+                    definition.systemPrompt.length >= 80) {
+                    "Hồ sơ agent thiếu tên, mô tả hoặc chỉ dẫn đủ rõ."
+                }
+                val result = withContext(Dispatchers.IO) {
+                    AgentVaultStore.createWithCredit(appContext, definition)
+                }
+                when (result) {
+                    AgentVaultCreateResult.Created -> {
+                        agentVault.clear()
+                        agentVault.addAll(withContext(Dispatchers.IO) { AgentVaultStore.list(appContext) })
+                        refreshCreditMeter()
+                        agentFactoryStatus = "Đã tạo ${definition.name}. Đã trừ 50 CR."
+                    }
+                    AgentVaultCreateResult.InsufficientCredits -> {
+                        agentFactoryStatus = "Không đủ 50 CR. Agent chưa được lưu và không bị trừ credit."
+                    }
+                    AgentVaultCreateResult.DuplicateName -> {
+                        agentFactoryStatus = "Tên agent đã tồn tại. Hãy tạo chuyên gia với tên khác."
+                    }
+                    AgentVaultCreateResult.VaultFull -> {
+                        agentFactoryStatus = "Agent Vault đã đạt giới hạn 30 chuyên gia."
+                    }
+                    AgentVaultCreateResult.SaveFailed -> {
+                        agentFactoryStatus = "Không thể lưu agent. Không trừ credit."
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                agentFactoryStatus = "Không tạo được agent: ${error.message ?: "Lỗi không xác định"}"
+            } finally {
+                agentFactoryBusy = false
+            }
+        }
     }
 
     var chatBusy by mutableStateOf(false)
@@ -352,11 +449,25 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        val selectedAgent = AgentVaultStore.resolveMention(agentVault.toList(), message)
         chatBusy = true
         val requestGeneration = chatGeneration
         val history = buildChatContext()
         chatJob = viewModelScope.launch {
             try {
+                if (selectedAgent != null) {
+                    val (agent, agentPrompt) = selectedAgent
+                    val agentHistory = history.dropLast(1) + ("user" to agentPrompt)
+                    val agentReply = ApiCompatibleClient.chat(
+                        context = appContext,
+                        history = agentHistory,
+                        systemPrompt = agent.systemPrompt,
+                        route = AgentModelRoute(agent.providerId, agent.model)
+                    )
+                    if (requestGeneration != chatGeneration) return@launch
+                    appendAssistantChatMessage("${agent.name} · ${agent.model}\n\n$agentReply")
+                    return@launch
+                }
                 val route = AgentRouteStore.get(appContext, "commander")
                 val rawDecision = ApiCompatibleClient.chat(
                     context = appContext,
@@ -427,6 +538,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshCreditMeter()
+        agentVault.addAll(AgentVaultStore.list(appContext))
         AgentMessageBus.recoverInterruptedTasks(appContext)
         missionHistory.addAll(MissionStore.loadAll(appContext))
         val latestBusMission = AgentMessageBus.latestMission(appContext)
