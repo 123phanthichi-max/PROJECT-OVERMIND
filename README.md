@@ -22,3 +22,7 @@ Agents can only request tools exposed to their role and enabled in Permission Ce
 
 ## Build
 The Android debug APK is built by the GitHub Actions workflow in .github/workflows/android.yml.
+
+## Behavioral identity
+
+`AgentPersonaEngine` injects a distinct operating persona for Commander, Researcher, Builder and Critic. Ordinary chat uses the general OVERMIND Assistant identity instead of asking the user to choose a role. These are behavioral instructions, not claims of model consciousness.
