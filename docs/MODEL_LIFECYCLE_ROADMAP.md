@@ -91,3 +91,13 @@ Hugging Face is storage/discovery, not an inference runtime.
 - The Custom endpoint can now run without a provider API key, which supports a self-hosted llama.cpp server. If a Custom key is configured, the existing encrypted API-key vault can still supply it.
 - The benchmark is a connectivity/performance smoke test only. It does not score reasoning quality, start a server, load a local GGUF file, or guarantee that the selected model is resident in memory.
 - Remote endpoint availability, authentication behavior, and device performance require testing against a real server. Role-specific agent routes remain unchanged and can override the global Custom route.
+
+
+## Added: Agent chat route integration and conversion safety gate
+
+- The Inference Router now saves its selected endpoint as the app's global Custom provider. Existing agent calls can use it without a provider key when no role-specific route overrides the global route.
+- Existing role-specific routes and failover preferences are preserved. The global route does not silently overwrite them.
+- Optional Custom endpoint credentials continue to use the encrypted Android API-key vault and are attached to probe/benchmark/chat requests only when configured.
+- Custom endpoints permit HTTPS or loopback HTTP only; public cleartext HTTP remains blocked.
+- A conversion policy now refuses conversion unless source integrity, format support, converter availability, licence permission, estimated RAM, and output disk headroom are all confirmed.
+- This is a guard only. No GGUF conversion binary or remote conversion execution is included. The current InstaBox free machine profile is not assumed capable of converting large models.
