@@ -309,13 +309,19 @@ object AgentMessageBus {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val rawMessages = prefs.getString(KEY_MESSAGES, null)
         val rawTasks = prefs.getString(KEY_TASKS, null)
-        if (!rawMessages.isNullOrBlank() && runCatching { JSONArray(rawMessages) }.isFailure &&
-            !prefs.contains("messages_corrupt_backup")) {
-            prefs.edit().putString("messages_corrupt_backup", rawMessages).apply()
+        if (!rawMessages.isNullOrBlank()) {
+            val array = runCatching { JSONArray(rawMessages) }.getOrNull()
+            if ((array == null || array.length() != readMessages(rawMessages).size) &&
+                !prefs.contains("messages_corrupt_backup")) {
+                prefs.edit().putString("messages_corrupt_backup", rawMessages).apply()
+            }
         }
-        if (!rawTasks.isNullOrBlank() && runCatching { JSONArray(rawTasks) }.isFailure &&
-            !prefs.contains("tasks_corrupt_backup")) {
-            prefs.edit().putString("tasks_corrupt_backup", rawTasks).apply()
+        if (!rawTasks.isNullOrBlank()) {
+            val array = runCatching { JSONArray(rawTasks) }.getOrNull()
+            if ((array == null || array.length() != readTasks(rawTasks).size) &&
+                !prefs.contains("tasks_corrupt_backup")) {
+                prefs.edit().putString("tasks_corrupt_backup", rawTasks).apply()
+            }
         }
         val messages = readMessages(rawMessages)
             .filterNot { it.missionId == missionId }
