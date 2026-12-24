@@ -310,11 +310,14 @@ object AgentMessageBus {
             "Không thể xóa mission khi task của nó đang chạy."
         }
         val tasks = currentTasks.filterNot { it.missionId == missionId }
+        val transcript = messageFile(context, missionId)
+        if (transcript.exists() && !transcript.delete()) {
+            error("Không thể xóa nhật ký Message Bus của mission.")
+        }
         prefs.edit()
             .putString(KEY_MESSAGES, encodeMessages(messages).toString())
             .putString(KEY_TASKS, encodeTasks(tasks).toString())
             .apply()
-        messageFile(context, missionId).delete()
     }
 
     private fun saveTasks(
