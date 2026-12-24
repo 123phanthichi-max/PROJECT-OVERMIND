@@ -35,6 +35,21 @@ class InstaBoxClientTest {
     }
 
     @Test
+    fun trimsAndAcceptsFileSearchQuery() {
+        assertEquals("TODO", InstaBoxClient.validateSearchQuery("  TODO  "))
+    }
+
+    @Test
+    fun rejectsEmptyAndOversizedFileSearchQuery() {
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.validateSearchQuery("   ")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.validateSearchQuery("x".repeat(121))
+        }
+    }
+
+    @Test
     fun confinesWorkingDirectoryToProjectWorkspace() {
         assertEquals(
             "/data/home/project/app",
