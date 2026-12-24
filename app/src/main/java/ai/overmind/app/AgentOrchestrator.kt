@@ -133,8 +133,8 @@ object AgentOrchestrator {
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
                     toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu có thể yêu cầu thêm công cụ nếu cần, tối đa 8 lần gọi trong lượt agent.")
-                    val nextPrompt = if (toolStep == 0) {
-                        toolAwarePrompt + "\nCó thể yêu cầu thêm công cụ nếu cần; giới hạn toàn lượt agent là 8 lần gọi."
+                    val nextPrompt = if (toolStep < 7) {
+                        toolAwarePrompt + "\nCòn tối đa 7 lượt gọi công cụ trong lượt agent; chỉ yêu cầu thêm khi cần."
                     } else {
                         toolAwarePrompt + "\nĐã hết 8 lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
                     }
@@ -149,7 +149,7 @@ object AgentOrchestrator {
 
                 val toolLimitReached = toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)
                 if (toolLimitReached) {
-                    currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
+                    currentOutput = "Đã đạt giới hạn 8 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
                         AgentToolRegistry.removeToolRequestLines(currentOutput)
                 }
 
@@ -495,7 +495,7 @@ object AgentOrchestrator {
             val toolAudit = mutableListOf<AgentToolResult>()
             val history = mutableListOf("user" to input, "assistant" to firstOutput)
 
-            for (step in 0 until 2) {
+            for (step in 0 until 8) {
                 val toolResult = AgentToolRegistry.executeRequested(context, routeRole, currentOutput) ?: break
                 toolAudit += toolResult
                 onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
@@ -506,18 +506,18 @@ object AgentOrchestrator {
                     context = context,
                     history = history.toList(),
                     systemPrompt = systemPrompt + if (step == 0) {
-                        "\nCó thể yêu cầu thêm tối đa một công cụ nếu thật sự cần."
+                        "\nCó thể yêu cầu thêm công cụ nếu thật sự cần; giới hạn toàn lượt agent là 8 lần gọi."
                     } else {
-                        "\nĐã hết lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
+                        "\nĐã dùng đủ 8 lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
                     },
                     route = route
                 ).take(10000)
                 history.add("assistant" to currentOutput)
             }
 
-            if (toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)) {
+            if (toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)) {
                 val partial = AgentToolRegistry.removeToolRequestLines(currentOutput).take(3000)
-                publish(assignee, "Commander", "Task chưa hoàn tất: đã đạt giới hạn 2 lượt gọi công cụ; yêu cầu tiếp theo chưa được thực thi.\n$partial")
+                publish(assignee, "Commander", "Task chưa hoàn tất: đã đạt giới hạn 8 lượt gọi công cụ; yêu cầu tiếp theo chưa được thực thi.\n$partial")
                 error("Task chưa hoàn tất vì còn yêu cầu công cụ chưa được thực thi. Kết quả một phần: $partial")
             }
 
