@@ -1,6 +1,12 @@
 name: InstaBox Worker Tests
 
 on:
+  push:
+    branches:
+      - feature/instabox-terminal-worker
+    paths:
+      - "infra/instabox-worker/**"
+      - ".github/workflows/instabox-worker-tests.yml"
   pull_request:
     branches:
       - feature/unified-chat-experience
