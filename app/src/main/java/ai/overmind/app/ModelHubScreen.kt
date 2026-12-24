@@ -27,10 +27,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -375,6 +377,115 @@ private fun InferenceRouterPanel(context: Context) {
     }
 }
 
+
+@Composable
+private fun ModelTransferPanel(context: Context) {
+    var entries by remember { mutableStateOf(ModelLibraryStore.list(context)) }
+    var activeManifest by remember { mutableStateOf<ModelTransferManifest?>(null) }
+    var activeSourceSha by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Chuyển các model đã xác minh sang vùng staging InstaBox theo từng chunk.") }
+    var transferJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("overmind_model_transfer_links", Context.MODE_PRIVATE) }
+    val connected = InstaBoxConfigStore.machineId(context).isNotBlank() && InstaBoxConfigStore.hasApiKey(context)
+
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("TRANSFER ENGINE", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text("InstaBox staging", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = { entries = ModelLibraryStore.list(context) }) { Text("Làm mới") }
+            }
+            Text(
+                "Chunk mặc định 256 MiB. Chỉ đánh dấu chunk đã chuyển khi InstaBox xác nhận đúng kích thước và SHA-256. File gốc trên điện thoại không bị xóa.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (!connected) {
+                Text("Hãy kết nối InstaBox và lưu Machine ID cùng API key trong API Settings trước.", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+            }
+            if (entries.isEmpty()) {
+                Text("Model Library chưa có file hoàn tất để chuyển.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                entries.forEach { entry ->
+                    val key = "transfer_${entry.sha256.lowercase()}"
+                    val savedId = prefs.getString(key, null)
+                    val savedManifest = savedId?.let { runCatching { ModelTransferEngine.load(context, it) }.getOrNull() }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(entry.filename, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "${String.format(java.util.Locale.US, "%.2f", entry.sizeBytes / 1_000_000_000.0)} GB · ${savedManifest?.let { "${it.acknowledgedBytes / 1_000_000} / ${it.totalBytes / 1_000_000} MB đã xác nhận" } ?: "Chưa staging"}",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = {
+                                if (busy) {
+                                    transferJob?.cancel()
+                                    status = "Đã yêu cầu tạm dừng. Các chunk đã xác nhận được giữ trong manifest."
+                                } else {
+                                    busy = true
+                                    activeSourceSha = entry.sha256
+                                    status = "Đang chuẩn bị manifest và kiểm tra file nguồn…"
+                                    transferJob = scope.launch {
+                                        try {
+                                            val root = File(context.filesDir, "models/completed").canonicalFile
+                                            val source = File(root, entry.relativePath).canonicalFile
+                                            require(source.toPath().startsWith(root.toPath()) && source.isFile) {
+                                                "Không tìm thấy file model trong Model Library."
+                                            }
+                                            var manifest = withContext(Dispatchers.IO) {
+                                                savedId?.let { runCatching { ModelTransferEngine.load(context, it) }.getOrNull() }
+                                                    ?.takeIf { it.totalBytes == source.length() && it.wholeSha256.equals(entry.sha256, true) }
+                                                    ?: ModelTransferEngine.createManifest(context, source)
+                                            }
+                                            if (manifest.transferId != savedId) prefs.edit().putString(key, manifest.transferId).apply()
+                                            activeManifest = manifest
+                                            status = "Đang chuyển các chunk sang InstaBox…"
+                                            manifest = ModelTransferEngine.uploadPendingChunks(context, source, manifest.transferId) { updated ->
+                                                withContext(Dispatchers.Main) { activeManifest = updated }
+                                            }
+                                            activeManifest = manifest
+                                            status = if (manifest.isStagedOnInstaBox) {
+                                                "Đã staging đủ ${manifest.chunks.size} chunk. File gốc vẫn được giữ trên điện thoại."
+                                            } else {
+                                                "Transfer chưa hoàn tất."
+                                            }
+                                        } catch (error: Exception) {
+                                            status = error.message ?: "Không thể chuyển model sang InstaBox."
+                                        } finally {
+                                            busy = false
+                                            transferJob = null
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = connected && (busy || savedManifest?.isStagedOnInstaBox != true),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (busy && activeSourceSha == entry.sha256) "Tạm dừng transfer" else if (savedManifest?.isStagedOnInstaBox == true) "Đã staging" else if (savedManifest != null) "Tiếp tục transfer" else "Chuyển sang InstaBox")
+                        }
+                    }
+                    HorizontalDivider()
+                }
+            }
+            activeManifest?.let { manifest ->
+                val fraction = (manifest.acknowledgedBytes.toDouble() / manifest.totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                LinearProgressIndicator(progress = fraction, modifier = Modifier.fillMaxWidth())
+                Text("${manifest.chunks.count { it.state == TransferChunkState.INSTA_BOX_ACKNOWLEDGED }} / ${manifest.chunks.size} chunk · ${String.format(java.util.Locale.US, "%.1f", fraction * 100)}%", fontSize = 10.sp)
+            }
+            Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 fun ModelHubScreen(padding: PaddingValues) {
     val context = LocalContext.current
@@ -444,6 +555,7 @@ fun ModelHubScreen(padding: PaddingValues) {
             }
         }
         item { ModelLibraryPanel(context) }
+        item { ModelTransferPanel(context) }
         item { InferenceRouterPanel(context) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
