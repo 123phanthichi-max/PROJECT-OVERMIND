@@ -35,6 +35,20 @@ internal data class InstaBoxBrowserLink(
     val expiresAt: String
 )
 
+internal data class BrowserStepInput(
+    val tool: String,
+    val rawArguments: String = "",
+    val text: String = "",
+    val key: String = "",
+    val milliseconds: Int = 0
+)
+
+internal data class BrowserRunInput(
+    val pid: Int,
+    val windowId: Int,
+    val steps: List<BrowserStepInput>
+)
+
 object InstaBoxConfigStore {
     private const val PREFS = "overmind_instabox"
     private const val KEY_MACHINE = "machine_id"
@@ -277,52 +291,72 @@ internal object InstaBoxClient {
         return safe
     }
 
-    internal fun validateRunSteps(args: JSONObject): JSONObject {
-        val pid = args.optInt("pid", -1)
-        val windowId = args.optInt("window_id", -1)
-        require(pid > 0 && windowId > 0) { "run_steps cần pid và window_id hợp lệ từ lần quan sát gần nhất." }
-        val steps = args.optJSONArray("steps") ?: error("run_steps cần mảng steps.")
-        require(steps.length() in 1..12) { "Mỗi lượt chỉ được thực hiện 1-12 bước trình duyệt." }
-        val allowedSteps = setOf("click", "click_element", "type_text", "press_key", "scroll", "move_mouse", "drag", "wait", "get_accessibility_tree", "get_window_state")
-        for (index in 0 until steps.length()) {
-            val step = steps.optJSONObject(index) ?: error("Bước trình duyệt không hợp lệ.")
-            val tool = step.optString("tool")
-            require(tool in allowedSteps) { "Browser step '$tool' chưa được cho phép." }
-            val stepArgs = step.optJSONObject("args") ?: JSONObject()
-            if (tool in setOf("click", "click_element", "type_text")) {
-                val riskyAction = Regex(
-                    "\\b(login|log\\s*in|sign\\s*up|password|passwd|secret|otp|captcha|pay|payment|buy|purchase|checkout|submit|send|post|delete|remove|transfer|vote|review|follow|subscribe)\\b"
-                )
-                require(!riskyAction.containsMatchIn(stepArgs.toString().lowercase())) {
+    internal fun validateBrowserRunInput(input: BrowserRunInput) {
+        require(input.pid > 0 && input.windowId > 0) {
+            "run_steps cần pid và window_id hợp lệ từ lần quan sát gần nhất."
+        }
+        require(input.steps.size in 1..12) { "Mỗi lượt chỉ được thực hiện 1-12 bước trình duyệt." }
+        val allowedSteps = setOf(
+            "click", "click_element", "type_text", "press_key", "scroll",
+            "move_mouse", "drag", "wait", "get_accessibility_tree", "get_window_state"
+        )
+        val riskyAction = Regex(
+            "\\b(login|log\\s*in|sign\\s*up|password|passwd|secret|otp|captcha|pay|payment|buy|purchase|checkout|submit|send|post|delete|remove|transfer|vote|review|follow|subscribe)\\b"
+        )
+        for (step in input.steps) {
+            require(step.tool in allowedSteps) { "Browser step '${step.tool}' chưa được cho phép." }
+            if (step.tool in setOf("click", "click_element", "type_text")) {
+                require(!riskyAction.containsMatchIn(step.rawArguments.lowercase())) {
                     "Hành động có thể đăng nhập, gửi dữ liệu, giao dịch hoặc tạo tương tác bị chặn; hãy xin xác nhận và xử lý thủ công."
                 }
             }
-            when (tool) {
+            when (step.tool) {
                 "type_text" -> {
-                    val typed = stepArgs.optString("text")
-                    require(typed.length <= 2000) { "Mỗi lần nhập văn bản tối đa 2000 ký tự." }
-                    val lower = typed.trim().lowercase()
+                    require(step.text.length <= 2000) { "Mỗi lần nhập văn bản tối đa 2000 ký tự." }
+                    val lower = step.text.trim().lowercase()
                     require(!Regex("^(chrome|file|javascript|data|about):").containsMatchIn(lower) &&
                         !lower.contains("localhost") && !lower.contains("127.0.0.1") &&
                         !lower.contains("192.168.") && !lower.contains("10.0.0.")) {
                         "Không cho phép điều hướng tới URL nội bộ hoặc scheme đặc quyền qua bàn phím."
                     }
                 }
-                "wait" -> require(stepArgs.optInt("milliseconds", 0) in 0..5000) {
+                "wait" -> require(step.milliseconds in 0..5000) {
                     "Chờ trình duyệt tối đa 5 giây mỗi bước."
                 }
                 "press_key" -> {
-                    val rawKey = stepArgs.opt("key")
-                    val key = if (rawKey is JSONArray) {
-                        (0 until rawKey.length()).joinToString("+") { rawKey.optString(it) }
-                    } else rawKey?.toString().orEmpty()
-                    val normalizedKey = key.lowercase().replace(" ", "").replace("control", "ctrl")
+                    val normalizedKey = step.key.lowercase().replace(" ", "").replace("control", "ctrl")
                     require(normalizedKey !in setOf("alt+f4", "ctrl+w", "ctrl+shift+w", "ctrl+alt+delete", "super+q")) {
                         "Phím tắt đóng cửa sổ hoặc phiên làm việc bị chặn."
                     }
                 }
             }
         }
+    }
+
+    internal fun validateRunSteps(args: JSONObject): JSONObject {
+        val steps = args.optJSONArray("steps") ?: error("run_steps cần mảng steps.")
+        val inputSteps = (0 until steps.length()).map { index ->
+            val step = steps.optJSONObject(index) ?: error("Bước trình duyệt không hợp lệ.")
+            val stepArgs = step.optJSONObject("args") ?: JSONObject()
+            val rawKey = stepArgs.opt("key")
+            val key = if (rawKey is JSONArray) {
+                (0 until rawKey.length()).joinToString("+") { rawKey.optString(it) }
+            } else rawKey?.toString().orEmpty()
+            BrowserStepInput(
+                tool = step.optString("tool"),
+                rawArguments = stepArgs.toString(),
+                text = stepArgs.optString("text"),
+                key = key,
+                milliseconds = stepArgs.optInt("milliseconds", 0)
+            )
+        }
+        validateBrowserRunInput(
+            BrowserRunInput(
+                pid = args.optInt("pid", -1),
+                windowId = args.optInt("window_id", -1),
+                steps = inputSteps
+            )
+        )
         val safe = JSONObject(args.toString())
         safe.put("observe", JSONObject().put("include_screenshot", false))
         return safe
