@@ -15,11 +15,18 @@ object UserMemoryStore {
         RegexOption.IGNORE_CASE
     )
     private val sensitivePattern = Regex(
-        """(?:password|mật khẩu|api[_ -]?key|access[_ -]?token|secret|mã\s+xác\s+thực|địa\s+chỉ\s+nhà|số\s+nhà|bệnh\s+án|chẩn\s+đoán|thuốc\s+đang\s+dùng)""",
+        """(?:password|mật khẩu|api[_ -]?key|access[_ -]?token|private\s+key|secret|mã\s+xác\s+thực|địa\s+chỉ\s+nhà|số\s+nhà|số\s+điện\s+thoại|phone\s+number|cccd|căn\s+cước|hộ\s+chiếu|passport|số\s+tài\s+khoản|bank\s+account|bệnh\s+án|chẩn\s+đoán|thuốc\s+đang\s+dùng)""",
         RegexOption.IGNORE_CASE
     )
+    private val emailPattern = Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b""")
+    private val phonePattern = Regex("""(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)""")
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
+
+    private fun isSensitive(value: String): Boolean =
+        sensitivePattern.containsMatchIn(value) ||
+            emailPattern.containsMatchIn(value) ||
+            phonePattern.containsMatchIn(value)
 
     fun applyExplicitCommand(context: Context, latestUserMessage: String): String? {
         val text = latestUserMessage.trim()
@@ -39,8 +46,8 @@ object UserMemoryStore {
         val fact = text.substring(match.range.last + 1).trim().trimEnd('.', '!', '。')
         require(fact.isNotBlank()) { "Hãy ghi nội dung cụ thể sau lệnh ghi nhớ." }
         require(fact.length <= MAX_FACT_LENGTH) { "Mỗi mục bộ nhớ tối đa " + MAX_FACT_LENGTH + " ký tự." }
-        require(!sensitivePattern.containsMatchIn(fact)) {
-            "Không lưu thông tin nhạy cảm như mật khẩu, API key, địa chỉ nhà hoặc dữ liệu sức khỏe."
+        require(!isSensitive(fact)) {
+            "Không lưu thông tin nhạy cảm như mật khẩu, thông tin liên hệ, giấy tờ định danh, địa chỉ nhà hoặc dữ liệu sức khỏe."
         }
         remember(context, fact)
         return "Đã lưu một thông tin do người dùng chủ động yêu cầu vào bộ nhớ cục bộ."
@@ -50,6 +57,9 @@ object UserMemoryStore {
     fun remember(context: Context, fact: String) {
         val clean = fact.trim().take(MAX_FACT_LENGTH)
         require(clean.isNotBlank())
+        require(!isSensitive(clean)) {
+            "Không lưu thông tin nhạy cảm như mật khẩu, thông tin liên hệ, giấy tờ định danh, địa chỉ nhà hoặc dữ liệu sức khỏe."
+        }
         val facts = readFacts(context).toMutableList()
         if (facts.none { it.equals(clean, ignoreCase = true) }) facts.add(clean)
         writeFacts(context, facts.takeLast(MAX_FACTS))
