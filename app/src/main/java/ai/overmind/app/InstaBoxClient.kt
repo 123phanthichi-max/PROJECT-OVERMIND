@@ -477,16 +477,20 @@ internal object InstaBoxClient {
         }
     }
 
+    internal fun validateWatchBounds(durationSeconds: Int, intervalSeconds: Int) {
+        require(durationSeconds in 15..180) { "Watch Loop chỉ chạy 15-180 giây mỗi lượt." }
+        require(intervalSeconds in 15..60 && intervalSeconds <= durationSeconds) {
+            "Khoảng theo dõi phải từ 15-60 giây và không vượt thời lượng."
+        }
+    }
+
     suspend fun browserWatch(
         context: Context,
         durationSeconds: Int,
         intervalSeconds: Int
     ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
         try {
-            require(durationSeconds in 15..180) { "Watch Loop chỉ chạy 15-180 giây mỗi lượt." }
-            require(intervalSeconds in 15..60 && intervalSeconds <= durationSeconds) {
-                "Khoảng theo dõi phải từ 15-60 giây và không vượt thời lượng."
-            }
+            validateWatchBounds(durationSeconds, intervalSeconds)
             val machine = getMachine(context)
             if (machine.optString("state") != "running") {
                 return@withContext InstaBoxToolOutput(false, "VM không ở trạng thái running. Watch Loop không tự đánh thức VM.")
