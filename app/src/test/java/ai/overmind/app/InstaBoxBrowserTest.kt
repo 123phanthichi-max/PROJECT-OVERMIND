@@ -5,7 +5,6 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InstaBoxBrowserTest {
@@ -87,8 +86,22 @@ class InstaBoxBrowserTest {
     }
 
     @Test
-    fun rejectsWatchLoopsThatCouldRunIndefinitely() {
-        assertTrue(runCatching { require(15 in 15..180) }.isSuccess)
-        assertFalse(181 in 15..180)
+    fun acceptsBoundedWatchLoop() {
+        InstaBoxClient.validateWatchBounds(60, 15)
+    }
+
+    @Test
+    fun rejectsUnboundedOrTooFrequentWatchLoops() {
+        listOf(
+            14 to 15,
+            181 to 15,
+            60 to 14,
+            60 to 61,
+            30 to 60
+        ).forEach { (duration, interval) ->
+            assertThrows(IllegalArgumentException::class.java) {
+                InstaBoxClient.validateWatchBounds(duration, interval)
+            }
+        }
     }
 }
