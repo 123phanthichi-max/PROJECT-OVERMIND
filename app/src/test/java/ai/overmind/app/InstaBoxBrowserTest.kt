@@ -1,9 +1,6 @@
 package ai.overmind.app
 
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -54,59 +51,49 @@ class InstaBoxBrowserTest {
 
     @Test
     fun validatesAndBoundsBrowserSteps() {
-        val input = JSONObject()
-            .put("pid", 123)
-            .put("window_id", 456)
-            .put("steps", JSONArray().put(
-                JSONObject().put("tool", "type_text").put("args", JSONObject().put("text", "hello"))
-            ))
-            .put("observe", JSONObject().put("include_screenshot", true))
-
-        val safe = InstaBoxClient.validateRunSteps(input)
-
-        assertFalse(safe.getJSONObject("observe").getBoolean("include_screenshot"))
-        assertEquals(1, safe.getJSONArray("steps").length())
+        InstaBoxClient.validateBrowserRunInput(
+            BrowserRunInput(
+                pid = 123,
+                windowId = 456,
+                steps = listOf(BrowserStepInput("type_text", """{"text":"hello"}""", text = "hello"))
+            )
+        )
     }
 
     @Test
     fun rejectsTooManyOrUnsafeBrowserSteps() {
-        val tooMany = JSONArray()
-        repeat(13) { tooMany.put(JSONObject().put("tool", "wait").put("args", JSONObject().put("milliseconds", 1))) }
         assertThrows(IllegalArgumentException::class.java) {
-            InstaBoxClient.validateRunSteps(JSONObject().put("pid", 1).put("window_id", 2).put("steps", tooMany))
+            InstaBoxClient.validateBrowserRunInput(
+                BrowserRunInput(1, 2, List(13) { BrowserStepInput("wait", milliseconds = 1) })
+            )
         }
-
-        val unsafe = JSONArray().put(
-            JSONObject().put("tool", "press_key").put("args", JSONObject().put("key", "alt+f4"))
-        )
         assertThrows(IllegalArgumentException::class.java) {
-            InstaBoxClient.validateRunSteps(JSONObject().put("pid", 1).put("window_id", 2).put("steps", unsafe))
+            InstaBoxClient.validateBrowserRunInput(
+                BrowserRunInput(1, 2, listOf(BrowserStepInput("press_key", key = "alt+f4")))
+            )
         }
     }
 
     @Test
     fun blocksHighImpactBrowserInteractions() {
-        val steps = JSONArray().put(
-            JSONObject().put("tool", "click_element")
-                .put("args", JSONObject().put("role", "button").put("name", "Submit payment"))
-        )
         assertThrows(IllegalArgumentException::class.java) {
-            InstaBoxClient.validateRunSteps(
-                JSONObject().put("pid", 1).put("window_id", 2).put("steps", steps)
+            InstaBoxClient.validateBrowserRunInput(
+                BrowserRunInput(
+                    1, 2,
+                    listOf(BrowserStepInput("click_element", """{"role":"button","name":"Submit payment"}"""))
+                )
             )
         }
     }
 
     @Test
     fun allowsOrdinarySearchText() {
-        val steps = JSONArray().put(
-            JSONObject().put("tool", "type_text")
-                .put("args", JSONObject().put("text", "weather forecast in Hanoi"))
+        InstaBoxClient.validateBrowserRunInput(
+            BrowserRunInput(
+                1, 2,
+                listOf(BrowserStepInput("type_text", """{"text":"weather forecast in Hanoi"}""", "weather forecast in Hanoi"))
+            )
         )
-        val safe = InstaBoxClient.validateRunSteps(
-            JSONObject().put("pid", 1).put("window_id", 2).put("steps", steps)
-        )
-        assertEquals(1, safe.getJSONArray("steps").length())
     }
 
     @Test
