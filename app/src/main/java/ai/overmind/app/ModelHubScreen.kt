@@ -1,6 +1,7 @@
 package ai.overmind.app
 
 import android.content.Context
+import android.app.ActivityManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -251,6 +252,128 @@ private fun ModelLibraryPanel(context: Context) {
     }
 }
 
+
+@Composable
+private fun InferenceRouterPanel(context: Context) {
+    val scope = rememberCoroutineScope()
+    val saved = remember { InferenceRouterStore.config(context) }
+    var endpoint by remember { mutableStateOf(saved.baseUrl) }
+    var modelId by remember { mutableStateOf(saved.modelId) }
+    var modelOptions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var probePassed by remember { mutableStateOf(false) }
+    var benchmarkPassed by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Kết nối một máy chủ llama.cpp hoặc API tương thích OpenAI qua HTTPS.") }
+    var lastBenchmark by remember { mutableStateOf(InferenceRouterStore.lastBenchmark(context)) }
+    val activeRoute = InferenceRouterStore.activeRoute(context)
+
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("INFERENCE ROUTER", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("Kết nối bộ máy suy luận", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = endpoint,
+                onValueChange = { endpoint = it; probePassed = false; benchmarkPassed = false },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Endpoint, ví dụ https://host.example/v1") },
+                supportingText = { Text("HTTPS bắt buộc. HTTP chỉ được chấp nhận cho localhost.") }
+            )
+            OutlinedTextField(
+                value = modelId,
+                onValueChange = { modelId = it; benchmarkPassed = false },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Model ID từ máy chủ") }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    enabled = !busy && InferenceRouterPolicy.isAllowedBaseUrl(endpoint),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        busy = true
+                        status = "Đang kiểm tra endpoint…"
+                        scope.launch {
+                            runCatching {
+                                InferenceRouter.probe(InferenceEndpointConfig(endpoint, modelId.ifBlank { "probe" }))
+                            }.onSuccess { result ->
+                                probePassed = result.reachable
+                                modelOptions = result.models
+                                if (modelId.isBlank() && result.models.isNotEmpty()) modelId = result.models.first()
+                                status = result.message
+                                if (result.models.isEmpty() && result.reachable) {
+                                    status += " Hãy nhập Model ID thủ công nếu máy chủ không liệt kê model."
+                                }
+                            }.onFailure {
+                                probePassed = false
+                                status = it.message ?: "Không thể kết nối endpoint."
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text("Kiểm tra") }
+                Button(
+                    enabled = !busy && probePassed && modelId.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        busy = true
+                        status = "Đang chạy phép thử inference ngắn…"
+                        scope.launch {
+                            runCatching {
+                                val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                                val memory = ActivityManager.MemoryInfo()
+                                manager.getMemoryInfo(memory)
+                                val availableMb = memory.availMem / (1024L * 1024L)
+                                InferenceRouter.benchmark(InferenceEndpointConfig(endpoint, modelId), availableMb)
+                            }.onSuccess { result ->
+                                val response = result.first
+                                val record = result.second
+                                InferenceRouterStore.saveBenchmark(context, record)
+                                lastBenchmark = record
+                                benchmarkPassed = true
+                                status = "Model phản hồi: ${response.text.take(80)}"
+                            }.onFailure {
+                                benchmarkPassed = false
+                                status = it.message ?: "Benchmark thất bại."
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text("Benchmark") }
+            }
+            if (modelOptions.isNotEmpty()) {
+                Text("Model máy chủ: ${modelOptions.joinToString(" · ")}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Button(
+                enabled = !busy && InferenceRouterPolicy.canActivate(probePassed, benchmarkPassed, modelId),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    runCatching {
+                        InferenceRouterStore.activate(context, InferenceEndpointConfig(endpoint, modelId), probePassed, benchmarkPassed)
+                    }.onSuccess { status = "Đã đặt route hoạt động. Máy chủ inference vẫn do bạn vận hành riêng." }
+                        .onFailure { status = it.message ?: "Không thể kích hoạt route." }
+                }
+            ) { Text("Đặt làm route hoạt động") }
+            Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (activeRoute.isNotBlank()) {
+                Text("Route đã lưu: $activeRoute", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+            }
+            lastBenchmark?.let { record ->
+                Text(
+                    "Lần đo gần nhất: ${record.modelId} · ${record.responseLatencyMs} ms · ${String.format(java.util.Locale.US, "%.1f", record.estimatedTokensPerSecond)} token/s ước tính · RAM trống ${record.availableRamMb} MB",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                "Benchmark hiện đo thời gian phản hồi và tốc độ ước tính, chưa chấm điểm chất lượng suy luận. OVERMIND chưa tự khởi chạy llama.cpp hoặc tạo máy chủ từ file model.",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 fun ModelHubScreen(padding: PaddingValues) {
     val context = LocalContext.current
@@ -293,6 +416,7 @@ fun ModelHubScreen(padding: PaddingValues) {
             }
         }
         item { ModelLibraryPanel(context) }
+        item { InferenceRouterPanel(context) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
