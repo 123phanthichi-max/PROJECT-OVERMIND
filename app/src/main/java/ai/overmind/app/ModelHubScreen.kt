@@ -466,6 +466,10 @@ fun ModelHubScreen(padding: PaddingValues) {
                                         } else if (!ModelDownloadPolicy.isSha256(sha)) {
                                             downloadStatus = "File chưa có SHA-256 từ Hugging Face, không thể xác minh an toàn."
                                         } else {
+                                            val repoToDownload = selected
+                                            val filenameToDownload = selectedFile
+                                            val sizeToDownload = selectedFileSize
+                                            val shaToDownload = sha
                                             downloadBusy = true
                                             downloadStatus = "Đang tải từ Hugging Face…"
                                             downloadProgress = null
@@ -473,11 +477,11 @@ fun ModelHubScreen(padding: PaddingValues) {
                                                 try {
                                                     val result = ModelDownloadManager.download(
                                                         context = context,
-                                                        repoId = selected,
+                                                        repoId = repoToDownload,
                                                         revision = "main",
-                                                        filename = selectedFile,
-                                                        expectedSizeBytes = selectedFileSize,
-                                                        expectedSha256 = sha,
+                                                        filename = filenameToDownload,
+                                                        expectedSizeBytes = sizeToDownload,
+                                                        expectedSha256 = shaToDownload,
                                                         onProgress = { value -> downloadProgress = value }
                                                     )
                                                     downloadStatus = "Đã tải và xác minh SHA-256. File nằm trong vùng lưu trữ riêng của ứng dụng."
@@ -559,6 +563,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                                 }
                                 status = "Đã chọn kho ${model.id}. Hãy chọn file cụ thể trước khi tải."
                             },
+                            enabled = !downloadBusy,
                             modifier = Modifier.weight(1f)
                         ) { Text(if (selected == model.id) "Đã chọn kho" else "Chọn kho") }
                     }
@@ -591,7 +596,9 @@ fun ModelHubScreen(padding: PaddingValues) {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    TextButton(onClick = {
+                                    TextButton(
+                                        enabled = !downloadBusy,
+                                        onClick = {
                                         ModelHubStore.selectFile(context, candidate)
                                         ModelHubStore.select(context, model.id)
                                         selected = model.id
