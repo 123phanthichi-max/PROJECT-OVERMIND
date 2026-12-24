@@ -74,6 +74,10 @@ object ModelLibraryStore {
         return entry
     }
 
+    fun invalidate(file: File) {
+        manifestFor(file).delete()
+    }
+
     fun list(context: Context): List<ModelLibraryEntry> {
         val root = completedRoot(context)
         if (!root.isDirectory) return emptyList()
