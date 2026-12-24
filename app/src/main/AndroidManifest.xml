@@ -2,6 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:label="Overmind"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
