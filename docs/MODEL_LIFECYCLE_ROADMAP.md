@@ -39,3 +39,13 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Changing quantization is only a selection preference. It does not convert an artifact or claim that a matching file exists.
 - Runtime activation policy requires a verified artifact, a measured benchmark, and a RAM safety margin. It refuses activation when benchmark data is missing or memory headroom is insufficient.
 - These gates are pure policy code and UI preferences; they do not yet download artifacts, convert files, or launch llama.cpp.
+
+
+## Added: Model File Manager Core
+
+- Reads repository siblings from the Hugging Face model metadata endpoint with bounded response size and entry count.
+- Displays actual repository filenames and available size metadata.
+- llama.cpp mode only presents GGUF files whose filename matches the requested quantization.
+- Source-format mode only presents recognized weight-file extensions, not README/tokenizer/config metadata.
+- Persists the chosen repository file and any SHA-256 digest exposed by LFS metadata.
+- This is discovery and selection only. A listed LFS digest is metadata, not proof that a downloaded file has been verified. No download or runtime activation is implied.
