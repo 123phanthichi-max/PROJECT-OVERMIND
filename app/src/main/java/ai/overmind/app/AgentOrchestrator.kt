@@ -419,7 +419,7 @@ object AgentOrchestrator {
             .firstOrNull { it.id == taskId }
             ?: error("Không tìm thấy task trong bảng nhiệm vụ của mission.")
         require(approvedTask.approved && approvedTask.running && !approvedTask.completed) {
-            "Task chưa được Commander duyệt hoặc không còn ở trạng thái chờ thực thi."
+            "Task chưa được người dùng phê duyệt hoặc không còn ở trạng thái chờ thực thi."
         }
         require(approvedTask.assignee == assignee && approvedTask.title == taskTitle) {
             "Thông tin task không khớp với nhiệm vụ đã được duyệt."
