@@ -147,8 +147,9 @@ object AgentOrchestrator {
                     toolHistory.add("assistant" to currentOutput)
                 }
 
-                if (toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)) {
-                    currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi và không được tính là kết quả đã hoàn thành.\n\n" +
+                val toolLimitReached = toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)
+                if (toolLimitReached) {
+                    currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
                         AgentToolRegistry.removeToolRequestLines(currentOutput)
                 }
 
@@ -170,7 +171,12 @@ object AgentOrchestrator {
                     }
                     publishBus(agent, nextAgent, output.take(3000))
                     onStageChanged(
-                        AgentStage(id, agent, title, StageStatus.COMPLETED, "Hoàn tất lượt xử lý.", output)
+                        AgentStage(
+                            id, agent, title,
+                            if (toolLimitReached) StageStatus.FAILED else StageStatus.COMPLETED,
+                            if (toolLimitReached) "Chưa hoàn tất: còn yêu cầu công cụ chưa được thực thi." else "Hoàn tất lượt xử lý.",
+                            output
+                        )
                     )
                 }
             } catch (cancelled: CancellationException) {
