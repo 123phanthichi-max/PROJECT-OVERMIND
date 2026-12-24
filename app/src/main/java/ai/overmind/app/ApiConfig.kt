@@ -437,7 +437,7 @@ object ApiCompatibleClient {
             setRequestProperty("Accept", "application/json")
             instanceFollowRedirects = false
         }
-        try {
+        return try {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val body = readLimited(
