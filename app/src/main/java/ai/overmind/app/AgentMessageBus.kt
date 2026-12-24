@@ -81,7 +81,7 @@ object AgentMessageBus {
                 val missionId = file.nameWithoutExtension
                 val firstMessage = runCatching { readMissionMessages(context, missionId).firstOrNull() }
                     .getOrNull()
-                firstMessage?.let { missionId to it.mission }
+                firstMessage?.let { missionId to "" }
             }
     }
 
