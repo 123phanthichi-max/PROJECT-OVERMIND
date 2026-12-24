@@ -378,16 +378,16 @@ private fun ActivityRow(title: String, detail: String, time: String, accent: Col
 private fun ApiSettingsScreen(padding: PaddingValues) {
     val context = LocalContext.current
     val initialProvider = ApiConfigStore.providerId(context)
-    var providerId by remember { mutableStateOf(initialProvider) }
-    var model by remember { mutableStateOf(ApiConfigStore.model(context)) }
-    var baseUrl by remember { mutableStateOf(if (initialProvider == "custom") ApiConfigStore.customBaseUrl(context) else ApiConfigStore.baseUrl(context)) }
+    var providerId by rememberSaveable { mutableStateOf(initialProvider) }
+    var model by rememberSaveable { mutableStateOf(ApiConfigStore.model(context)) }
+    var baseUrl by rememberSaveable { mutableStateOf(if (initialProvider == "custom") ApiConfigStore.customBaseUrl(context) else ApiConfigStore.baseUrl(context)) }
     var apiKey by remember { mutableStateOf("") }
-    var showKey by remember { mutableStateOf(false) }
-    var hasSavedKey by remember { mutableStateOf(ApiKeyVault.hasKey(context, initialProvider)) }
-    var menuExpanded by remember { mutableStateOf(false) }
+    var showKey by rememberSaveable { mutableStateOf(false) }
+    var hasSavedKey by rememberSaveable { mutableStateOf(ApiKeyVault.hasKey(context, initialProvider)) }
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var statusGood by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("") }
+    var statusGood by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val provider = ApiProviders.byId(providerId)
 
@@ -1255,7 +1255,7 @@ private fun stageLabel(stages: List<AgentStage>, id: String): String {
 @Composable
 private fun PermissionCenterScreen(padding: PaddingValues) {
     val context = LocalContext.current
-    var refresh by remember { mutableIntStateOf(0) }
+    var refresh by rememberSaveable { mutableIntStateOf(0) }
     val roles = listOf(
         Triple("commander", "Commander", Violet),
         Triple("researcher", "Researcher", Cyan),
@@ -1349,8 +1349,8 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
 @Composable
 private fun WorkspaceScreen(padding: PaddingValues) {
     val context = LocalContext.current
-    var refreshKey by remember { mutableIntStateOf(0) }
-    var selectedName by remember { mutableStateOf<String?>(null) }
+    var refreshKey by rememberSaveable { mutableIntStateOf(0) }
+    var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedContent by remember { mutableStateOf("") }
     val workspace = remember { java.io.File(context.filesDir, "overmind_workspace") }
     val files = remember(refreshKey) {
