@@ -134,7 +134,12 @@ object AgentOrchestrator {
                 )
                 for (toolStep in 0 until 8) {
                     val toolResult = withContext(Dispatchers.IO) {
-                        AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                        AgentToolRegistry.executeRequested(context, routeRole, currentOutput) { progress ->
+                            val message = AgentMessageBus.publish(
+                                context, missionId, agent, "Commander", "Browser Watch: $progress"
+                            )
+                            withContext(Dispatchers.Main) { onMessage(message) }
+                        }
                     } ?: break
                     toolAudit += toolResult
                     onStageChanged(
@@ -516,7 +521,13 @@ object AgentOrchestrator {
 
             for (step in 0 until 8) {
                 val toolResult = withContext(Dispatchers.IO) {
-                    AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                    AgentToolRegistry.executeRequested(context, routeRole, currentOutput) { progress ->
+                        val sender = assignee.takeIf { it in setOf("Commander", "Researcher", "Builder", "Critic") } ?: "Swarm"
+                        val message = AgentMessageBus.publish(
+                            context, missionId, sender, "Commander", "Browser Watch: $progress"
+                        )
+                        withContext(Dispatchers.Main) { onMessage(message) }
+                    }
                 } ?: break
                 toolAudit += toolResult
                 onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
