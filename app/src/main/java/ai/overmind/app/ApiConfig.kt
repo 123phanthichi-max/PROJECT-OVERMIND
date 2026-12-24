@@ -323,9 +323,9 @@ object ApiCompatibleClient {
         try {
             val providerId = ApiConfigStore.providerId(context)
             require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
-            val key = ApiKeyVault.load(context, providerId)
-            ?: if (providerId == "custom") "" else error("Chưa lưu API key cho nhà cung cấp này.")
-        val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrl(context))
+                val key = ApiKeyVault.load(context, providerId)
+                ?: if (providerId == "custom") "" else error("Chưa lưu API key cho nhà cung cấp này.")
+            val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrl(context))
             val connection = (URL("$baseUrl/models").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12000
