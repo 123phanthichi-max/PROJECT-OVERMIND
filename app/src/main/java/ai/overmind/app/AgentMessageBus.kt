@@ -164,22 +164,29 @@ object AgentMessageBus {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val all = readTasks(prefs.getString(KEY_TASKS, null)).toMutableList()
         val existing = all.filter { it.missionId == missionId }
-        if (existing.isNotEmpty()) return existing.sortedBy { it.createdAt }
-
-        val seeded = initialTasks.take(30).map { task ->
-            BoardTask(
-                id = task.id,
-                missionId = missionId,
-                title = task.title.take(180),
-                assignee = task.assignee,
-                source = task.source,
-                approved = task.approved,
-                completed = false,
-                createdAt = System.currentTimeMillis()
-            )
-        }
-        saveTasks(prefs, all + seeded)
-        return seeded
+        val existingIds = existing.mapTo(mutableSetOf()) { it.id }
+        // Merge missing seed records instead of treating any partial mission record
+        // as proof that the entire task list was persisted. Existing user decisions,
+        // results and running states are never overwritten.
+        val missing = initialTasks
+            .asSequence()
+            .filter { it.id.isNotBlank() && it.id !in existingIds }
+            .take((30 - existing.size).coerceAtLeast(0))
+            .map { task ->
+                BoardTask(
+                    id = task.id,
+                    missionId = missionId,
+                    title = task.title.take(180),
+                    assignee = task.assignee,
+                    source = task.source,
+                    approved = task.approved,
+                    completed = false,
+                    createdAt = System.currentTimeMillis()
+                )
+            }
+            .toList()
+        if (missing.isNotEmpty()) saveTasks(prefs, all + missing)
+        return (existing + missing).sortedBy { it.createdAt }
     }
 
     @Synchronized
