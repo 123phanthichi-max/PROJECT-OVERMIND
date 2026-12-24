@@ -1847,8 +1847,7 @@ private fun ChatComposer(
                         ) {
                             Icon(Icons.Rounded.Psychology, null, tint = Violet, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Commander", color = Color(0xFFC7C1FF), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Rounded.ExpandMore, null, tint = Muted, modifier = Modifier.size(14.dp))
+                            Text("COMMANDER ROUTE", color = Color(0xFFC7C1FF), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Spacer(Modifier.weight(1f))
