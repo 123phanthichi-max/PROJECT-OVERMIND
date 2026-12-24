@@ -60,7 +60,9 @@ object AgentMessageBus {
             missionId = missionId,
             sender = sender,
             recipient = recipient,
-            content = content.take(1800),
+            content = content.take(
+                if (sender == "User" && recipient == "Swarm" && content.startsWith("Bắt đầu mission: ")) 12000 else 1800
+            ),
             createdAt = System.currentTimeMillis()
         )
         val items = readMissionMessages(context, missionId).toMutableList()
