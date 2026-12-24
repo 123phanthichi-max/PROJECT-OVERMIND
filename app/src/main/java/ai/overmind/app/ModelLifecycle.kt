@@ -202,3 +202,27 @@ object ModelTransferPolicy {
     fun nextChunk(manifest: ModelTransferManifest): ModelTransferChunk? =
         manifest.chunks.firstOrNull { !it.uploaded }
 }
+
+
+/** Conservative guard for a future on-device/remote quantization adapter. */
+object ModelConversionPolicy {
+    fun canConvert(
+        sourceArtifactVerified: Boolean,
+        sourceFormatSupported: Boolean,
+        converterAvailable: Boolean,
+        licenseAllowsConversion: Boolean,
+        estimatedPeakRamBytes: Long,
+        availableRamBytes: Long,
+        requiredOutputBytes: Long,
+        freeDiskBytes: Long,
+        diskSafetyMarginBytes: Long = 512L * 1024L * 1024L
+    ): Boolean {
+        if (!sourceArtifactVerified || !sourceFormatSupported || !converterAvailable || !licenseAllowsConversion) return false
+        if (estimatedPeakRamBytes <= 0L || availableRamBytes <= 0L || requiredOutputBytes <= 0L || freeDiskBytes < 0L) return false
+        if (diskSafetyMarginBytes < 0L) return false
+        val ramSafe = estimatedPeakRamBytes <= availableRamBytes
+        val diskRequired = runCatching { Math.addExact(requiredOutputBytes, diskSafetyMarginBytes) }.getOrNull()
+            ?: return false
+        return ramSafe && freeDiskBytes >= diskRequired
+    }
+}
