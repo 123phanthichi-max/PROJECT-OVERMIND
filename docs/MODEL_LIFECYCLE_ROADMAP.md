@@ -12,7 +12,6 @@ This document records the implementation boundary for the Model Hub expansion.
 
 ## Not implemented yet
 - Hugging Face write-scope OAuth. Existing app OAuth is read-only; do not silently broaden scopes.
-- UI wiring for the direct Hugging Face downloader and its progress/cancel controls.
 - InstaBox staging/upload worker, resumable remote uploads, or Hugging Face repository mutation.
 - GGUF conversion. Selecting llama.cpp means selecting a compatible GGUF artifact; conversion must run only on a suitable machine and only where the model licence permits it.
 - Android/remote llama.cpp runtime, model serving, and OpenAI-compatible endpoint registration.
@@ -59,7 +58,7 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Follows a bounded number of HTTPS redirects and only permits Hugging Face/CDN hostnames. The Hugging Face bearer token is sent only to huggingface.co, never forwarded to the CDN.
 - Requires a valid SHA-256 from repository LFS metadata before download. Checks the expected size when supplied, hashes the completed file, and only then moves it from staging to the completed directory.
 - Interrupted or failed downloads remain in staging. No partial file is marked installed, activated, or eligible for deletion.
-- The core is not yet connected to a Model Hub download button, background WorkManager job, or InstaBox upload workflow. End-to-end network download has not yet been exercised by CI.
+- The core is connected to Model Hub download/resume and pause controls. It is not a background WorkManager job and is not connected to InstaBox upload. End-to-end network download has not yet been exercised by CI.
 
 
 ## Added: Model Hub Download Controls
