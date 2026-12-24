@@ -1,6 +1,9 @@
 package ai.overmind.app
 
 import android.app.Application
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,8 +17,141 @@ import kotlinx.coroutines.launch
  * Owns the active mission independently of the Swarm tab's composition.
  * The ViewModel survives tab navigation and Activity configuration changes.
  */
+
+data class UserChatMessage(
+    val id: Long,
+    val text: String,
+    val fromUser: Boolean,
+    val time: String
+)
+
+private object UserChatStore {
+    private const val PREFS = "overmind_user_chat"
+    private const val KEY_MESSAGES = "messages"
+
+    fun load(context: Context): List<UserChatMessage> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MESSAGES, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val text = item.optString("text")
+                    if (text.isNotBlank()) add(
+                        UserChatMessage(
+                            id = item.optLong("id", System.currentTimeMillis() + index),
+                            text = text.take(12000),
+                            fromUser = item.optBoolean("fromUser"),
+                            time = item.optString("time", "")
+                        )
+                    )
+                }
+            }.takeLast(160)
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(context: Context, messages: List<UserChatMessage>) {
+        val array = JSONArray()
+        messages.takeLast(160).forEach { message ->
+            array.put(
+                JSONObject()
+                    .put("id", message.id)
+                    .put("text", message.text.take(12000))
+                    .put("fromUser", message.fromUser)
+                    .put("time", message.time)
+            )
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_MESSAGES, array.toString()).apply()
+    }
+}
+
 class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext get() = getApplication<Application>()
+
+    val chatMessages = mutableStateListOf<UserChatMessage>()
+    var chatDraft by mutableStateOf("")
+    var chatBusy by mutableStateOf(false)
+        private set
+
+    private val chatSystemPrompt = """
+        Bạn là OVERMIND, trợ lý trò chuyện trực tiếp với người dùng.
+        Đây là phòng chat người dùng, tách biệt hoàn toàn với phòng làm việc nội bộ.
+        Bạn chỉ trả lời, giải thích và giúp người dùng lập yêu cầu.
+        KHÔNG tự gọi Researcher, Builder, Critic hoặc bất kỳ agent nào.
+        KHÔNG tự khởi chạy mission, tạo task, gửi handoff hoặc tuyên bố đã giao việc.
+        Nếu người dùng muốn cả nhóm làm việc, hướng dẫn họ mở Mission Control và khởi chạy mission.
+        Không giả vờ có quyền truy cập Workspace, terminal, repository hoặc log nếu chưa có công cụ thực tế.
+        Trả lời tiếng Việt rõ ràng, hữu ích và trung thực.
+    """.trimIndent()
+
+    fun startNewUserChat() {
+        chatMessages.clear()
+        chatMessages.add(
+            UserChatMessage(
+                id = System.currentTimeMillis(),
+                text = "Cuộc trò chuyện mới đã sẵn sàng. Bạn muốn bắt đầu từ đâu?",
+                fromUser = false,
+                time = "BÂY GIỜ"
+            )
+        )
+        chatDraft = ""
+        UserChatStore.save(appContext, chatMessages)
+    }
+
+    fun sendUserChatMessage() {
+        val message = chatDraft.trim()
+        if (message.isEmpty() || chatBusy) return
+        chatMessages.add(
+            UserChatMessage(
+                id = System.currentTimeMillis(),
+                text = message,
+                fromUser = true,
+                time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
+            )
+        )
+        chatDraft = ""
+        UserChatStore.save(appContext, chatMessages)
+        chatBusy = true
+
+        viewModelScope.launch {
+            try {
+                val history = chatMessages.map { item ->
+                    (if (item.fromUser) "user" else "assistant") to item.text
+                }
+                val answer = ApiCompatibleClient.chat(
+                    context = appContext,
+                    history = history,
+                    systemPrompt = chatSystemPrompt,
+                    route = AgentRouteStore.get(appContext, "commander")
+                )
+                chatMessages.add(
+                    UserChatMessage(
+                        id = System.currentTimeMillis() + 1,
+                        text = answer,
+                        fromUser = false,
+                        time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
+                    )
+                )
+                UserChatStore.save(appContext, chatMessages)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                chatMessages.add(
+                    UserChatMessage(
+                        id = System.currentTimeMillis() + 1,
+                        text = "Không thể gọi API: ${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
+                        fromUser = false,
+                        time = "CONNECTION ERROR"
+                    )
+                )
+                UserChatStore.save(appContext, chatMessages)
+            } finally {
+                chatBusy = false
+            }
+        }
+    }
 
     var running by mutableStateOf(false)
     var errorMessage by mutableStateOf("")
@@ -35,6 +171,18 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     init {
         AgentMessageBus.recoverInterruptedTasks(appContext)
         missionHistory.addAll(MissionStore.loadAll(appContext))
+        chatMessages.addAll(UserChatStore.load(appContext))
+        if (chatMessages.isEmpty()) {
+            chatMessages.add(
+                UserChatMessage(
+                    id = 1L,
+                    text = "Xin chào! Tôi là Overmind, trợ lý trò chuyện của bạn. Hãy cấu hình API trong mục API để kết nối với model do bạn chọn. Phòng chat này độc lập với phòng làm việc của các agent.",
+                    fromUser = false,
+                    time = "BÂY GIỜ"
+                )
+            )
+            UserChatStore.save(appContext, chatMessages)
+        }
     }
 
     fun startMission(missionDraft: String) {
