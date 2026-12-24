@@ -36,9 +36,14 @@ private object UserChatStore {
         val raw = prefs.getString(KEY_MESSAGES, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
-            buildList {
+            var skippedRecord = false
+            val decoded = buildList {
                 for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
+                    val item = array.optJSONObject(index)
+                    if (item == null) {
+                        skippedRecord = true
+                        continue
+                    }
                     val text = item.optString("text")
                     if (text.isNotBlank()) add(
                         UserChatMessage(
@@ -47,9 +52,13 @@ private object UserChatStore {
                             fromUser = item.optBoolean("fromUser"),
                             time = item.optString("time", "")
                         )
-                    )
+                    ) else skippedRecord = true
                 }
-            }.takeLast(160)
+            }
+            if (skippedRecord && !prefs.contains(KEY_CORRUPT_BACKUP)) {
+                prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
+            }
+            decoded.takeLast(160)
         } catch (_: Exception) {
             if (!prefs.contains(KEY_CORRUPT_BACKUP)) {
                 prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
