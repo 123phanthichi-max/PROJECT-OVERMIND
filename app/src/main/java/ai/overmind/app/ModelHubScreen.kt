@@ -38,7 +38,7 @@ data class HubModel(
 )
 
 object HuggingFaceHubClient {
-    suspend fun search(query: String): List<HubModel> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, context: Context): List<HubModel> = withContext(Dispatchers.IO) {
         val encoded = java.net.URLEncoder.encode(query.trim(), "UTF-8")
         val url = URL("https://huggingface.co/api/models?search=$encoded&filter=gguf&sort=downloads&limit=25")
         val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -47,6 +47,7 @@ object HuggingFaceHubClient {
             readTimeout = 20000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "PROJECT-OVERMIND/ModelHub")
+            HuggingFaceAuth.authorizationHeader(context)?.let { setRequestProperty("Authorization", it) }
             instanceFollowRedirects = false
         }
         try {
@@ -141,10 +142,14 @@ fun ModelHubScreen(padding: PaddingValues) {
                         Text("Đã kết nối: @$account", fontWeight = FontWeight.SemiBold)
                         OutlinedButton(
                             onClick = {
-                                HuggingFaceAuth.disconnect(context)
-                                account = ""
-                                login = null
-                                authStatus = "Đã ngắt kết nối trên thiết bị."
+                                authBusy = true
+                                scope.launch {
+                                    HuggingFaceAuth.disconnect(context)
+                                    account = ""
+                                    login = null
+                                    authStatus = "Đã ngắt kết nối và yêu cầu thu hồi quyền."
+                                    authBusy = false
+                                }
                             },
                             enabled = !authBusy,
                             modifier = Modifier.fillMaxWidth()
@@ -236,7 +241,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                                 loading = true
                                 status = "Đang tìm trên Hugging Face…"
                                 scope.launch {
-                                    runCatching { HuggingFaceHubClient.search(query) }
+                                    runCatching { HuggingFaceHubClient.search(query, context) }
                                         .onSuccess {
                                             models = it
                                             status = "Tìm thấy ${it.size} model GGUF."
