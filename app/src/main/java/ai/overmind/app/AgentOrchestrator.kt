@@ -415,6 +415,16 @@ object AgentOrchestrator {
         onMessage: (AgentBusMessage) -> Unit = {},
         onStageChanged: (AgentStage) -> Unit = {}
     ): String {
+        val approvedTask = AgentMessageBus.tasks(context, missionId)
+            .firstOrNull { it.id == taskId }
+            ?: error("Không tìm thấy task trong bảng nhiệm vụ của mission.")
+        require(approvedTask.approved && approvedTask.running && !approvedTask.completed) {
+            "Task chưa được Commander duyệt hoặc không còn ở trạng thái chờ thực thi."
+        }
+        require(approvedTask.assignee == assignee && approvedTask.title == taskTitle) {
+            "Thông tin task không khớp với nhiệm vụ đã được duyệt."
+        }
+
         val routeRole = when (assignee) {
             "Commander" -> "commander"
             "Researcher" -> "researcher"
