@@ -1,0 +1,209 @@
+package ai.overmind.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class HubModel(
+    val id: String,
+    val downloads: Long,
+    val likes: Long,
+    val tags: List<String>
+)
+
+object HuggingFaceHubClient {
+    suspend fun search(query: String): List<HubModel> = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val url = URL("https://huggingface.co/api/models?search=$encoded&filter=gguf&sort=downloads&limit=25")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 20000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "PROJECT-OVERMIND/ModelHub")
+            instanceFollowRedirects = false
+        }
+        try {
+            val code = connection.responseCode
+            require(code in 200..299) { "Hugging Face trả về HTTP $code." }
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            require(body.length <= 2_000_000) { "Kết quả tìm kiếm quá lớn." }
+            val array = JSONArray(body)
+            buildList {
+                for (i in 0 until minOf(array.length(), 25)) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val id = item.optString("modelId").ifBlank { item.optString("id") }
+                    if (id.isNotBlank() && id.length <= 200 && !id.contains("..")) {
+                        val tags = item.optJSONArray("tags") ?: JSONArray()
+                        add(HubModel(
+                            id = id,
+                            downloads = item.optLong("downloads", 0L),
+                            likes = item.optLong("likes", 0L),
+                            tags = (0 until minOf(tags.length(), 30)).mapNotNull { index ->
+                                tags.optString(index).takeIf { it.isNotBlank() && it != "null" }
+                            }
+                        ))
+                    }
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+object ModelHubStore {
+    private const val PREFS = "overmind_model_hub"
+    private const val KEY_SELECTED = "selected_repo"
+
+    fun selected(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SELECTED, "") ?: ""
+
+    fun select(context: Context, repo: String) {
+        require(repo.matches(Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))) {
+            "Model ID không hợp lệ."
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SELECTED, repo).apply()
+    }
+}
+
+@Composable
+fun ModelHubScreen(padding: PaddingValues) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("Qwen3") }
+    var models by remember { mutableStateOf<List<HubModel>>(emptyList()) }
+    var selected by remember { mutableStateOf(ModelHubStore.selected(context)) }
+    var loading by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Tìm model GGUF công khai trên Hugging Face.") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(padding),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("MODEL HUB", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("Chọn bộ não cho OVERMIND", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Tìm model GGUF từ Hugging Face Hub. Chọn model sẽ lưu cấu hình trong ứng dụng.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Tìm model, ví dụ Qwen3 30B") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) }
+                    )
+                    Button(
+                        onClick = {
+                            if (query.isNotBlank() && !loading) {
+                                loading = true
+                                status = "Đang tìm trên Hugging Face…"
+                                scope.launch {
+                                    runCatching { HuggingFaceHubClient.search(query) }
+                                        .onSuccess {
+                                            models = it
+                                            status = "Tìm thấy ${it.size} model GGUF."
+                                        }
+                                        .onFailure {
+                                            status = it.message ?: "Không thể tìm model."
+                                        }
+                                    loading = false
+                                }
+                            }
+                        },
+                        enabled = query.isNotBlank() && !loading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Tìm model")
+                    }
+                    Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (selected.isNotBlank()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("MODEL ĐANG CHỌN", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(selected, fontWeight = FontWeight.Bold)
+                        Text("Đã lưu lựa chọn. Chưa tải hoặc khởi chạy model trên máy chủ.", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        items(models, key = { it.id }) { model ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(model.id, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("↓ ${model.downloads}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("★ ${model.likes}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("GGUF", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                    }
+                    val relevantTags = model.tags.filter { it.contains("qwen", true) || it.contains("gguf", true) || it.contains("license", true) }.take(4)
+                    if (relevantTags.isNotEmpty()) {
+                        Text(relevantTags.joinToString(" · "), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${model.id}")))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Xem kho") }
+                        Button(
+                            onClick = {
+                                ModelHubStore.select(context, model.id)
+                                selected = model.id
+                                status = "Đã chọn ${model.id}. Đây mới là lựa chọn model, chưa phải cài đặt."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (selected == model.id) "Đang chọn" else "Chọn model") }
+                    }
+                }
+            }
+        }
+        item {
+            Text(
+                "Giai đoạn hiện tại: tìm kiếm và lưu lựa chọn model. Tải GGUF, xác minh giấy phép/dung lượng và khởi chạy llama.cpp trên máy chủ sẽ được nối ở bước tiếp theo. Model riêng tư cần token Hugging Face do người dùng tự quản lý.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
