@@ -120,7 +120,12 @@ object AgentIdentityPrompt {
     """
 
     fun compose(context: Context, rolePrompt: String?): String =
-        listOf(IDENTITY.trimIndent(), rolePrompt?.trim().orEmpty(), UserMemoryStore.promptContext(context))
+        listOf(
+            IDENTITY.trimIndent(),
+            AgentPersonaEngine.compose(rolePrompt),
+            rolePrompt?.trim().orEmpty(),
+            UserMemoryStore.promptContext(context)
+        )
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
 }
