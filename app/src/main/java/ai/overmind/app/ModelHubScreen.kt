@@ -51,9 +51,19 @@ object HuggingFaceHubClient {
         try {
             val code = connection.responseCode
             require(code in 200..299) { "Hugging Face trả về HTTP $code." }
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            require(body.length <= 2_000_000) { "Kết quả tìm kiếm quá lớn." }
-            val array = JSONArray(body)
+            val output = StringBuilder()
+            connection.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8192)
+                var total = 0
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 2_000_000) { "Kết quả tìm kiếm quá lớn." }
+                    output.append(buffer, 0, count)
+                }
+            }
+            val array = JSONArray(output.toString())
             buildList {
                 for (i in 0 until minOf(array.length(), 25)) {
                     val item = array.optJSONObject(i) ?: continue
