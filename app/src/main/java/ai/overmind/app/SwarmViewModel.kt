@@ -396,11 +396,29 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         val updated = AgentMessageBus.setCompleted(appContext, missionId, taskId, completed)
         boardTasks.clear()
         boardTasks.addAll(updated)
-        completedTaskIds = if (completed) completedTaskIds + taskId else completedTaskIds - taskId
-        MissionStore.updateTaskCompletion(appContext, missionId, completedTaskIds)
+
+        // Reflect the state that was actually accepted by the task store. A running
+        // or unapproved task may reject the requested toggle; never mark it complete
+        // in the mission archive merely because the UI callback fired.
+        val persistedTask = updated.firstOrNull { it.id == taskId } ?: return
         val historyIndex = missionHistory.indexOfFirst { it.outcome.missionId == missionId }
+        val previousIds = if (historyIndex >= 0) {
+            missionHistory[historyIndex].completedTaskIds
+        } else if (outcome?.missionId == missionId) {
+            completedTaskIds
+        } else {
+            emptySet()
+        }
+        val persistedIds = if (persistedTask.completed) {
+            previousIds + taskId
+        } else {
+            previousIds - taskId
+        }
+
+        if (outcome?.missionId == missionId) completedTaskIds = persistedIds
+        MissionStore.updateTaskCompletion(appContext, missionId, persistedIds)
         if (historyIndex >= 0) {
-            missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = completedTaskIds)
+            missionHistory[historyIndex] = missionHistory[historyIndex].copy(completedTaskIds = persistedIds)
         }
     }
 
