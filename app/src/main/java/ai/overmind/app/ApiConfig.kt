@@ -322,8 +322,8 @@ object ApiCompatibleClient {
             val providerId = ApiConfigStore.providerId(context)
             require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
             val key = ApiKeyVault.load(context, providerId)
-                ?: error("Chưa lưu API key cho nhà cung cấp này.")
-            val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrl(context))
+            ?: if (providerId == "custom") "" else error("Chưa lưu API key cho nhà cung cấp này.")
+        val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrl(context))
             val connection = (URL("$baseUrl/models").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12000
@@ -409,7 +409,7 @@ object ApiCompatibleClient {
         val providerId = route.providerId
         require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
         val key = ApiKeyVault.load(context, providerId)
-            ?: error("Chưa có API key cho nhà cung cấp $providerId.")
+            ?: if (providerId == "custom") "" else error("Chưa có API key cho nhà cung cấp $providerId.")
         val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrlFor(context, providerId))
         val model = route.model
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
@@ -436,7 +436,7 @@ object ApiCompatibleClient {
             connectTimeout = 15000
             readTimeout = 90000
             doOutput = true
-            setRequestProperty("Authorization", "Bearer $key")
+            if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
             instanceFollowRedirects = false
