@@ -516,8 +516,9 @@ object AgentOrchestrator {
             }
 
             if (toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)) {
-                currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi và không được tính là kết quả đã hoàn thành.\n\n" +
-                    AgentToolRegistry.removeToolRequestLines(currentOutput)
+                val partial = AgentToolRegistry.removeToolRequestLines(currentOutput).take(3000)
+                publish(assignee, "Commander", "Task chưa hoàn tất: đã đạt giới hạn 2 lượt gọi công cụ; yêu cầu tiếp theo chưa được thực thi.\n$partial")
+                error("Task chưa hoàn tất vì còn yêu cầu công cụ chưa được thực thi. Kết quả một phần: $partial")
             }
 
             val result = if (toolAudit.isEmpty()) firstOutput else buildString {
