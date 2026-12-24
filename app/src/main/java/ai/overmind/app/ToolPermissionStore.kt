@@ -7,7 +7,8 @@ object ToolPermissionStore {
     private val validRoles = setOf("commander", "researcher", "builder", "critic")
     private val validTools = setOf(
         "workspace.list", "workspace.read", "workspace.search",
-        "workspace.write", "workspace.append", "web.search", "web.open"
+        "workspace.write", "workspace.append", "web.search", "web.open",
+        "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create"
     )
 
     fun isAllowed(context: Context, role: String, tool: String): Boolean {
@@ -19,6 +20,7 @@ object ToolPermissionStore {
             "workspace.list", "workspace.read", "workspace.search" -> true
             "workspace.write" -> role == "builder"
             "workspace.append" -> false
+            "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
             "web.search", "web.open" -> false
             else -> false
         }
