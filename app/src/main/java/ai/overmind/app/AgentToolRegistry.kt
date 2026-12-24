@@ -117,7 +117,7 @@ object AgentToolRegistry {
 
     private fun listFiles(context: Context): AgentToolResult {
         val files = workspace(context).listFiles()
-            ?.filter { it.isFile }
+            ?.filter { it.isFile && !it.name.startsWith(".") }
             ?.sortedBy { it.name }
             .orEmpty()
         val summary = if (files.isEmpty()) "Workspace hiện chưa có tệp."
@@ -136,7 +136,7 @@ object AgentToolRegistry {
         require(query.isNotBlank()) { "Từ khóa tìm kiếm đang trống." }
         val needle = query.trim().take(120)
         val matches = workspace(context).listFiles()
-            ?.filter { it.isFile && it.length() <= MAX_FILE_BYTES }
+            ?.filter { it.isFile && !it.name.startsWith(".") && it.length() <= MAX_FILE_BYTES }
             .orEmpty()
             .flatMap { file ->
                 file.readLines(Charsets.UTF_8).mapIndexedNotNull { index, line ->
@@ -149,6 +149,7 @@ object AgentToolRegistry {
         return AgentToolResult("workspace.search", true, summary)
     }
 
+    @Synchronized
     private fun appendFile(context: Context, filename: String, content: String): AgentToolResult {
         val file = resolve(context, filename)
         require(file.isFile) { "Không tìm thấy tệp $filename để bổ sung." }
@@ -156,33 +157,66 @@ object AgentToolRegistry {
         require(file.length() <= MAX_FILE_BYTES) { "Tệp hiện tại vượt giới hạn 64 KB." }
         val addition = content.toByteArray(Charsets.UTF_8)
         require(addition.size <= MAX_FILE_BYTES) { "Phần bổ sung vượt giới hạn 64 KB." }
-        val separator = if (file.length() > 0) "\n\n" else ""
-        val separatorBytes = separator.toByteArray(Charsets.UTF_8).size
-        require(file.length() + separatorBytes + addition.size <= MAX_FILE_BYTES) {
+        val separator = if (file.length() > 0) "\n\n".toByteArray(Charsets.UTF_8) else ByteArray(0)
+        val existing = file.readBytes()
+        require(existing.size + separator.size + addition.size <= MAX_FILE_BYTES) {
             "Sau khi bổ sung, tệp sẽ vượt giới hạn 64 KB."
         }
-        file.appendText(separator + content, Charsets.UTF_8)
+        val combined = existing + separator + addition
+        atomicWrite(file, combined, replaceExisting = true)
         return AgentToolResult(
             "workspace.append",
             true,
-            "Đã bổ sung " + addition.size + " bytes vào " + file.name + "; tổng " + file.length() + " bytes."
+            "Đã bổ sung " + addition.size + " bytes vào ${file.name}; tổng ${file.length()} bytes."
         )
     }
 
+    @Synchronized
     private fun writeFile(context: Context, filename: String, content: String): AgentToolResult {
         val file = resolve(context, filename)
         require(content.isNotBlank()) { "Nội dung tệp đang trống." }
-        require(content.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Tệp vượt giới hạn 64 KB." }
-        val existingCount = workspace(context).listFiles()?.count { it.isFile } ?: 0
-        require(file.exists() || existingCount < MAX_FILES) { "Workspace đã đạt giới hạn $MAX_FILES tệp." }
-        require(!file.exists()) { "Tệp đã tồn tại. Builder không được ghi đè tệp cũ." }
-        require(file.createNewFile()) { "Không thể tạo tệp mới." }
-        return try {
-            file.writeText(content, Charsets.UTF_8)
-            AgentToolResult("workspace.write", true, "Đã tạo ${file.name} (${file.length()} bytes) trong Workspace.")
-        } catch (error: Exception) {
-            file.delete()
-            throw error
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_FILE_BYTES) { "Tệp vượt giới hạn 64 KB." }
+        val existingCount = workspace(context).listFiles()
+            ?.count { it.isFile && !it.name.startsWith(".") } ?: 0
+        require(!file.exists() && existingCount < MAX_FILES) {
+            if (file.exists()) "Tệp đã tồn tại. Builder không được ghi đè tệp cũ."
+            else "Workspace đã đạt giới hạn ${MAX_FILES} tệp."
+        }
+        atomicWrite(file, bytes, replaceExisting = false)
+        return AgentToolResult("workspace.write", true, "Đã tạo ${file.name} (${file.length()} bytes) trong Workspace.")
+    }
+
+    private fun atomicWrite(target: File, bytes: ByteArray, replaceExisting: Boolean) {
+        val root = target.parentFile ?: error("Không thể xác định thư mục Workspace.")
+        val temporary = File.createTempFile(".overmind_", ".tmp", root)
+        try {
+            temporary.writeBytes(bytes)
+            try {
+                if (replaceExisting) {
+                    java.nio.file.Files.move(
+                        temporary.toPath(), target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                } else {
+                    java.nio.file.Files.move(
+                        temporary.toPath(), target.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                }
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                if (replaceExisting) {
+                    java.nio.file.Files.move(
+                        temporary.toPath(), target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                } else {
+                    java.nio.file.Files.move(temporary.toPath(), target.toPath())
+                }
+            }
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 }
