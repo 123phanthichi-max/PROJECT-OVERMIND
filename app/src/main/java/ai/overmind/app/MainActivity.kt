@@ -1837,7 +1837,7 @@ private fun CreditMeter(balance: Int, used: Int) {
             )
         }
         Text(
-            "1 CR / lượt Commander · 2 CR / task agent · Demo: không thanh toán, không khóa tác vụ.",
+            "1 CR / lần gọi tool được cấp quyền · Demo: không thanh toán, không khóa tác vụ.",
             color = Color(0xFF75839B), fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
