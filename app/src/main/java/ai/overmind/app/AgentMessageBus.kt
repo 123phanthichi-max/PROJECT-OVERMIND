@@ -81,9 +81,9 @@ object AgentMessageBus {
             ?.sortedByDescending { it.lastModified() }
             ?.firstNotNullOfOrNull { file ->
                 val missionId = file.nameWithoutExtension
-                val firstMessage = runCatching { readMissionMessages(context, missionId).firstOrNull() }
-                    .getOrNull()
-                firstMessage?.let { missionId to "" }
+                val transcript = runCatching { readMissionMessages(context, missionId) }
+                    .getOrDefault(emptyList())
+                transcript.firstOrNull()?.let { missionId to missionNameFrom(transcript) }
             }
         if (fromFiles != null) return fromFiles
 
@@ -92,9 +92,17 @@ object AgentMessageBus {
         val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_MESSAGES, null)
         if (legacy.isNullOrBlank() || legacy.toByteArray(Charsets.UTF_8).size > MAX_MESSAGE_FILE_BYTES) return null
-        val latestLegacyMessage = readMessages(legacy).maxByOrNull { it.createdAt }
-        return latestLegacyMessage?.let { it.missionId to "" }
+        val legacyMessages = readMessages(legacy)
+        val latestLegacyMessage = legacyMessages.maxByOrNull { it.createdAt }
+        return latestLegacyMessage?.let { message ->
+            message.missionId to missionNameFrom(legacyMessages.filter { it.missionId == message.missionId })
+        }
     }
+
+    private fun missionNameFrom(messages: List<AgentBusMessage>): String =
+        messages.firstOrNull {
+            it.sender == "User" && it.content.startsWith("Bắt đầu mission: ")
+        }?.content?.removePrefix("Bắt đầu mission: ")?.trim().orEmpty()
 
     private fun messageFile(context: Context, missionId: String): File {
         require(missionId.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) { "Mission ID không hợp lệ." }
