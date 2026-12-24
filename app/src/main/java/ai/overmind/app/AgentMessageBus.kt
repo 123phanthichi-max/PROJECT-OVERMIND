@@ -72,9 +72,10 @@ object AgentMessageBus {
     fun messages(context: Context, missionId: String): List<AgentBusMessage> =
         readMissionMessages(context, missionId).sortedBy { it.createdAt }
 
+    @Synchronized
     fun latestMission(context: Context): Pair<String, String>? {
         val directory = File(context.filesDir, "agent_bus_messages")
-        return directory.listFiles()
+        val fromFiles = directory.listFiles()
             ?.filter { it.isFile && it.name.endsWith(".json") }
             ?.sortedByDescending { it.lastModified() }
             ?.firstNotNullOfOrNull { file ->
@@ -83,6 +84,14 @@ object AgentMessageBus {
                     .getOrNull()
                 firstMessage?.let { missionId to "" }
             }
+        if (fromFiles != null) return fromFiles
+
+        // Older app versions stored every mission's messages in one preference.
+        // Recover the most recently active mission from that legacy collection.
+        val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MESSAGES, null)
+        val latestLegacyMessage = readMessages(legacy).maxByOrNull { it.createdAt }
+        return latestLegacyMessage?.let { it.missionId to "" }
     }
 
     private fun messageFile(context: Context, missionId: String): File {
