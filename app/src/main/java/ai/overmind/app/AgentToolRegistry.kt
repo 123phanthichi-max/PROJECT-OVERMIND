@@ -342,7 +342,7 @@ object AgentToolRegistry {
     private fun fileStats(context: Context, filename: String): AgentToolResult {
         val (file, content) = readBoundedFile(context, filename)
         val words = Regex("\\S+").findAll(content).count()
-        return AgentToolResult("workspace.stats", true, "Tệp: $filename; bytes: ${file.length()}; ký tự: ${content.length}; từ: $words; dòng: ${content.count { it == '\\n' } + 1}.")
+        return AgentToolResult("workspace.stats", true, "Tệp: $filename; bytes: ${file.length()}; ký tự: ${content.length}; từ: $words; dòng: ${content.count { it == '\n' } + 1}.")
     }
 
     private fun String.countOccurrences(needle: String): Int {
