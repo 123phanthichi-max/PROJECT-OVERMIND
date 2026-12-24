@@ -8,6 +8,8 @@ object ToolPermissionStore {
     private val validTools = setOf(
         "workspace.list", "workspace.read", "workspace.search",
         "workspace.write", "workspace.append", "web.search", "web.open",
+        "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete",
+        "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats",
         "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create"
     )
 
@@ -20,6 +22,8 @@ object ToolPermissionStore {
             "workspace.list", "workspace.read", "workspace.search" -> true
             "workspace.write" -> role == "builder"
             "workspace.append" -> false
+            "workspace.info", "workspace.copy", "workspace.rename", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats" -> role == "builder"
+            "workspace.delete" -> false
             "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
             "web.search", "web.open" -> false
             else -> false
