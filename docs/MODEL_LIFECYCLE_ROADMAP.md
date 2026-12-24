@@ -12,10 +12,10 @@ This document records the implementation boundary for the Model Hub expansion.
 
 ## Not implemented yet
 - Hugging Face write-scope OAuth. Existing app OAuth is read-only; do not silently broaden scopes.
-- InstaBox staging/upload worker, resumable remote uploads, or Hugging Face repository mutation.
+- Hugging Face repository write authorization and publication of staged model bytes. The current OAuth flow remains read-only.
 - GGUF conversion. Selecting llama.cpp means selecting a compatible GGUF artifact; conversion must run only on a suitable machine and only where the model licence permits it.
 - Android/remote llama.cpp runtime, model serving, and OpenAI-compatible endpoint registration.
-- UI wiring for benchmark runs, lifecycle management, and transfer progress.
+- Full model lifecycle controls and quality-scored benchmark suites.
 
 ## Safety invariants
 1. Never delete a source model before the replacement is downloaded, checksum-verified, smoke-tested, and marked active.
@@ -112,7 +112,7 @@ Hugging Face is storage/discovery, not an inference runtime.
 | Global Custom route for agents | Implemented in code | Existing role-specific routes remain overrides |
 | Runtime process / llama.cpp server launch | Not implemented | Requires a compatible Android/native or remote runtime package and device testing |
 | GGUF conversion | Safety gate only | No converter shipped; large conversion is not assumed safe on the current InstaBox VM |
-| InstaBox-to-Hugging-Face chunk relay | Not implemented | Current official InstaBox connector supports bounded argv execution and small text file operations, not a bulk binary streaming API |
+| Verified InstaBox staging | Implemented in code | Binary chunks are acknowledged and then re-hashed remotely; no Hugging Face publication yet |
 | Hugging Face repository upload | Not implemented | Existing OAuth is read-only; do not silently expand to repository write permission |
 | Background download/transfer worker | Not implemented | Current download is coroutine-bound to the screen |
 | Automated runtime benchmark suite / quality scoring | Not implemented | Current benchmark is a single smoke request and does not score reasoning quality |
@@ -120,7 +120,7 @@ Hugging Face is storage/discovery, not an inference runtime.
 ## External integration blockers
 
 - The app cannot truthfully claim a model is running merely because a repository file exists. A runtime must load the exact artifact and pass a smoke request first.
-- The current InstaBox connector uses the official cloud API, with command execution and bounded text-file helpers. It does not expose a verified high-throughput binary upload/download endpoint in this project. Sending multi-gigabyte models through repeated terminal stdin calls would be inefficient and fragile, so that workaround is intentionally not used.
+- The current branch stages model chunks through InstaBox's official binary file endpoint and verifies the returned size and SHA-256. It can also re-read every staged chunk on the VM and recompute the whole-file digest without assembling a second full-size copy. This is a verified staging layer only: the branch does not yet publish those bytes to a Hugging Face repository.
 - Hugging Face OAuth currently requests read-only repository scopes. Uploading or creating repositories requires a separately reviewed write-permission flow and explicit account authorization. No broader scope is requested in this change.
 - The model conversion policy is deliberately fail-closed: source verification, format support, a real converter, licence permission, measured peak RAM and output disk headroom must all be supplied before a conversion adapter may run.
 
@@ -146,3 +146,12 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Hugging Face write authorization remains a separate explicit integration. Existing OAuth is read-only; it is not reused for repository writes or silently broadened.
 - Model Hub now lists verified local Model Library artifacts, creates or resumes a per-file transfer manifest, and exposes pause/resume through the Transfer Engine panel.
 - Requires device/real-machine testing for response compatibility and large-file throughput. End-to-end Hugging Face sync is not claimed yet.
+
+## Added: Remote staging integrity verification
+
+- After all chunks are acknowledged by the InstaBox file API, OVERMIND can ask the VM to verify every staged chunk again.
+- The VM checks each expected path, file type, byte length and per-chunk SHA-256, then streams the bytes in order into a whole-file SHA-256 digest.
+- Verification uses bounded 1 MiB read buffers and does not assemble a second full-size model file, avoiding a second copy of a multi-gigabyte artifact on the small VM disk.
+- The manifest is passed through bounded stdin, not shell interpolation or command arguments. The VM command remains python3 -c under the existing executable allowlist and workspace boundary.
+- The user can re-run remote verification for an already staged transfer. A failed check is reported and never treated as a successful publication.
+- This does not upload to Hugging Face, create or modify a repository, or delete local/remote chunks. HF write authorization and a storage-safe publication path remain separate work.

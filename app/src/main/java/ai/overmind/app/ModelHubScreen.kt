@@ -453,10 +453,13 @@ private fun ModelTransferPanel(context: Context) {
                                                 withContext(Dispatchers.Main) { activeManifest = updated }
                                             }
                                             activeManifest = manifest
-                                            status = if (manifest.isStagedOnInstaBox) {
-                                                "Đã staging đủ ${manifest.chunks.size} chunk. File gốc vẫn được giữ trên điện thoại."
+                                            if (manifest.isStagedOnInstaBox) {
+                                                status = "Đang xác minh từng chunk và SHA-256 toàn file trên InstaBox…"
+                                                val verification = InstaBoxClient.verifyStagedTransfer(context, manifest)
+                                                require(verification.success) { verification.summary }
+                                                status = "Đã staging và xác minh ${manifest.chunks.size} chunk trên InstaBox. File gốc vẫn được giữ trên điện thoại."
                                             } else {
-                                                "Transfer chưa hoàn tất."
+                                                status = "Transfer chưa hoàn tất."
                                             }
                                         } catch (error: Exception) {
                                             status = error.message ?: "Không thể chuyển model sang InstaBox."
@@ -471,6 +474,30 @@ private fun ModelTransferPanel(context: Context) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(if (busy && activeSourceSha == entry.sha256) "Tạm dừng transfer" else if (savedManifest?.isStagedOnInstaBox == true) "Đã staging" else if (savedManifest != null) "Tiếp tục transfer" else "Chuyển sang InstaBox")
+                        }
+                        if (savedManifest?.isStagedOnInstaBox == true) {
+                            OutlinedButton(
+                                enabled = connected && !busy,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    busy = true
+                                    activeSourceSha = entry.sha256
+                                    activeManifest = savedManifest
+                                    status = "Đang kiểm tra lại dữ liệu staging trên InstaBox…"
+                                    transferJob = scope.launch {
+                                        try {
+                                            val verification = InstaBoxClient.verifyStagedTransfer(context, savedManifest)
+                                            require(verification.success) { verification.summary }
+                                            status = verification.summary
+                                        } catch (error: Exception) {
+                                            status = error.message ?: "Không thể xác minh dữ liệu staging."
+                                        } finally {
+                                            busy = false
+                                            transferJob = null
+                                        }
+                                    }
+                                }
+                            ) { Text("Xác minh lại trên InstaBox") }
                         }
                     }
                     HorizontalDivider()

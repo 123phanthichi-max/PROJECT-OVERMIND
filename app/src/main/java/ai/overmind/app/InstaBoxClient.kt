@@ -240,6 +240,98 @@ internal object InstaBoxClient {
         }
     }
 
+    /**
+     * Verify every staged chunk and the reconstructed whole-file digest in place.
+     * The VM streams the chunks through SHA-256; it never creates a second full-size copy.
+     */
+    suspend fun verifyStagedTransfer(
+        context: Context,
+        manifest: InstaBoxStagingManifest
+    ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
+        try {
+            val payload = InstaBoxStagingEngine.verificationPayload(manifest)
+            require(payload.toByteArray(Charsets.UTF_8).size <= 64 * 1024) {
+                "Manifest xác minh vượt giới hạn stdin an toàn."
+            }
+            val script = """
+                import hashlib, json, pathlib, sys
+                root = pathlib.Path('/data/home/project').resolve()
+                data = json.load(sys.stdin)
+                transfer_id = data['transferId']
+                expected_total = int(data['totalBytes'])
+                expected_whole = data['wholeSha256'].lower()
+                chunks = data['chunks']
+                if not chunks:
+                    raise SystemExit('empty_manifest')
+                whole = hashlib.sha256()
+                total = 0
+                for index, chunk in enumerate(chunks):
+                    expected_path = f'.overmind-transfers/{transfer_id}/chunks/{index:06d}.bin'
+                    if chunk.get('path') != expected_path:
+                        raise SystemExit('unsafe_chunk_path')
+                    candidate = root / expected_path
+                    if candidate.is_symlink():
+                        raise SystemExit('symlink_chunk_rejected')
+                    path = candidate.resolve(strict=True)
+                    path.relative_to(root)
+                    if not path.is_file():
+                        raise SystemExit('chunk_not_a_file')
+                    expected_size = int(chunk['length'])
+                    if path.stat().st_size != expected_size:
+                        raise SystemExit(f'chunk_size_mismatch:{index}')
+                    digest = hashlib.sha256()
+                    size = 0
+                    with path.open('rb') as stream:
+                        while True:
+                            block = stream.read(1024 * 1024)
+                            if not block:
+                                break
+                            digest.update(block)
+                            whole.update(block)
+                            size += len(block)
+                    if size != expected_size or digest.hexdigest() != chunk['sha256'].lower():
+                        raise SystemExit(f'chunk_checksum_mismatch:{index}')
+                    total += size
+                actual_whole = whole.hexdigest()
+                if total != expected_total or actual_whole != expected_whole:
+                    raise SystemExit('whole_file_checksum_mismatch')
+                print(json.dumps({
+                    'verified': True,
+                    'transferId': transfer_id,
+                    'size': total,
+                    'sha256': actual_whole,
+                    'chunks': len(chunks)
+                }))
+            """.trimIndent()
+            val result = execute(
+                context,
+                listOf("python3", "-c", script),
+                WORKSPACE_ROOT,
+                timeoutSeconds = 600,
+                stdin = payload
+            )
+            if (!result.success) return@withContext result
+            val raw = result.summary.substringAfter("STDOUT:\n", "").trim()
+            val receipt = JSONObject(raw)
+            val verified = receipt.optBoolean("verified") &&
+                receipt.optString("transferId") == manifest.transferId &&
+                receipt.optLong("size", -1L) == manifest.totalBytes &&
+                receipt.optString("sha256").equals(manifest.wholeSha256, true) &&
+                receipt.optInt("chunks", -1) == manifest.chunks.size
+            if (!verified) {
+                InstaBoxToolOutput(false, "InstaBox không xác minh được toàn bộ file theo manifest.")
+            } else {
+                InstaBoxToolOutput(
+                    true,
+                    "Đã xác minh " + manifest.chunks.size + " chunk trên InstaBox · " +
+                        manifest.totalBytes + " bytes · SHA-256 " + manifest.wholeSha256
+                )
+            }
+        } catch (error: Exception) {
+            InstaBoxToolOutput(false, error.message ?: "Không thể xác minh dữ liệu staging.")
+        }
+    }
+
     private fun sha256Segment(file: File, offset: Long, length: Long): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->

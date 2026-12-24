@@ -183,6 +183,25 @@ object InstaBoxStagingEngine {
             m.chunks.dropLast(1).all { it.length == m.chunkSizeBytes }
     }
 
+    internal fun verificationPayload(manifest: InstaBoxStagingManifest): String {
+        require(validateManifest(manifest)) { "Manifest không hợp lệ để xác minh từ xa." }
+        val chunks = JSONArray()
+        manifest.chunks.forEach { chunk ->
+            chunks.put(
+                JSONObject()
+                    .put("path", chunk.remotePath)
+                    .put("length", chunk.length)
+                    .put("sha256", chunk.sha256)
+            )
+        }
+        return JSONObject()
+            .put("transferId", manifest.transferId)
+            .put("totalBytes", manifest.totalBytes)
+            .put("wholeSha256", manifest.wholeSha256)
+            .put("chunks", chunks)
+            .toString()
+    }
+
     private fun manifestFile(context: Context, id: String) =
         File(File(context.filesDir, MANIFEST_DIR), "$id.json")
 

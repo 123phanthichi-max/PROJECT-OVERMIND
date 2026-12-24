@@ -94,6 +94,24 @@ class InstaBoxStagingTransferTest {
         assertEquals(false, InstaBoxStagingEngine.validateManifest(good.copy(wholeSha256 = "bad")))
     }
 
+    @Test fun verificationPayloadCarriesOnlyManifestChunkMetadata() {
+        val id = "12345678-1234-1234-1234-123456789abc"
+        val sha = "c".repeat(64)
+        val manifest = InstaBoxStagingManifest(
+            id, "model.gguf", 1024, sha, 1024,
+            listOf(InstaBoxStagingChunk(
+                0, 0, 1024, sha, ".overmind-transfers/$id/chunks/000000.bin"
+            )), 1L
+        )
+        val payload = org.json.JSONObject(InstaBoxStagingEngine.verificationPayload(manifest))
+        assertEquals(id, payload.getString("transferId"))
+        assertEquals(1024L, payload.getLong("totalBytes"))
+        assertEquals(sha, payload.getString("wholeSha256"))
+        assertEquals(
+            ".overmind-transfers/$id/chunks/000000.bin",
+            payload.getJSONArray("chunks").getJSONObject(0).getString("path")
+        )
+    }
     @Test fun manifestRejectsTraversalLikeRemotePath() {
         val id = "12345678-1234-1234-1234-123456789abc"
         val sha = "b".repeat(64)
