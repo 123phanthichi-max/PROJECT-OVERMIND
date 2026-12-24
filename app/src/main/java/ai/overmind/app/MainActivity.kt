@@ -1924,6 +1924,15 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            if (viewModel.stages.isNotEmpty()) {
+                item(key = "mission_trace") {
+                    MissionTraceCard(
+                        stages = viewModel.stages.toList(),
+                        isRunning = viewModel.running,
+                        missionName = viewModel.activeMissionName
+                    )
+                }
+            }
             items(messages.size, key = { messages[it].id }) { index ->
                 ChatMessageBubble(messages[index])
             }
@@ -1946,6 +1955,164 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             onPickAgent = viewModel::insertAgentMention,
             onCreateAgent = viewModel::createAgentFromTask
         )
+    }
+}
+
+@Composable
+private fun MissionTraceCard(
+    stages: List<AgentStage>,
+    isRunning: Boolean,
+    missionName: String
+) {
+    var expanded by rememberSaveable(missionName) { mutableStateOf(isRunning) }
+    val completed = stages.count { it.status == StageStatus.COMPLETED }
+    val failed = stages.count { it.status == StageStatus.FAILED }
+    val active = stages.count { it.status == StageStatus.RUNNING }
+
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(15.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .border(1.dp, Color(0xFF2B415A), RoundedCornerShape(15.dp))
+    ) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Timeline, null, tint = Cyan, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "MISSION TRACE",
+                        color = Cyan,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp
+                    )
+                    Text(
+                        missionName.ifBlank { "Agent activity" },
+                        color = White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    when {
+                        isRunning -> "LIVE"
+                        failed > 0 -> "CÓ LỖI"
+                        else -> "ĐÃ DỪNG"
+                    },
+                    color = when {
+                        isRunning -> Cyan
+                        failed > 0 -> Color(0xFFFF8585)
+                        else -> Green
+                    },
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Thu gọn nhật ký" else "Mở nhật ký",
+                    tint = Muted
+                )
+            }
+            Row(
+                modifier = Modifier.padding(start = 13.dp, end = 13.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("${stages.size} bước", color = Muted, fontSize = 9.sp)
+                Text("$completed hoàn tất", color = Green, fontSize = 9.sp)
+                if (active > 0) Text("$active đang chạy", color = Cyan, fontSize = 9.sp)
+                if (failed > 0) Text("$failed lỗi", color = Color(0xFFFF8585), fontSize = 9.sp)
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 13.dp, end = 13.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    stages.takeLast(6).forEach { stage ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .background(
+                                            when (stage.status) {
+                                                StageStatus.COMPLETED -> Green
+                                                StageStatus.RUNNING -> Cyan
+                                                StageStatus.FAILED -> Color(0xFFFF8585)
+                                                StageStatus.WAITING -> Muted
+                                            },
+                                            CircleShape
+                                        )
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text(stage.agent, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    stage.title,
+                                    color = Muted,
+                                    fontSize = 9.sp,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    when (stage.status) {
+                                        StageStatus.COMPLETED -> "XONG"
+                                        StageStatus.RUNNING -> "CHẠY"
+                                        StageStatus.FAILED -> "LỖI"
+                                        StageStatus.WAITING -> "CHỜ"
+                                    },
+                                    color = when (stage.status) {
+                                        StageStatus.COMPLETED -> Green
+                                        StageStatus.RUNNING -> Cyan
+                                        StageStatus.FAILED -> Color(0xFFFF8585)
+                                        StageStatus.WAITING -> Muted
+                                    },
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                stage.detail.take(220),
+                                color = Muted,
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp
+                            )
+                            if (stage.output.isNotBlank()) {
+                                Text(
+                                    stage.output.take(900),
+                                    color = Color(0xFFB8C7DA),
+                                    fontSize = 9.sp,
+                                    lineHeight = 13.sp,
+                                    maxLines = 8,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Panel2)
+                                        .padding(8.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (stages.size > 6) {
+                        Text("Đang hiển thị 6 bước gần nhất.", color = Muted, fontSize = 8.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
