@@ -26,7 +26,7 @@ data class UserChatMessage(
     val time: String
 )
 
-private object CreditStore {
+internal object CreditStore {
     const val STARTER_CREDITS = 1000
     private const val PREFS = "overmind_credits"
     private const val KEY_BALANCE = "balance"
@@ -168,12 +168,6 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         creditsUsed = snapshot.second
     }
 
-    private fun recordCreditUsage(amount: Int) {
-        val snapshot = CreditStore.charge(appContext, amount)
-        creditBalance = snapshot.first
-        creditsUsed = snapshot.second
-    }
-
     var chatBusy by mutableStateOf(false)
         private set
 
@@ -295,7 +289,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 AgentMessageBus.ensureTasks(appContext, completedOutcome.missionId, completedOutcome.tasks)
             )
             MissionStore.save(appContext, completedOutcome, completedTaskIds)
-            recordCreditUsage(completedOutcome.tasks.size * 2)
+            refreshCreditMeter()
             missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
             missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
             while (missionHistory.size > 30) {
@@ -347,7 +341,6 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     route = route
                 )
                 if (requestGeneration != chatGeneration) return@launch
-                recordCreditUsage(1)
                 val decision = parseConversationDecision(rawDecision)
                 if (decision == null) {
                     val safeText = if (AgentToolRegistry.hasToolRequest(rawDecision)) {
