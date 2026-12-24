@@ -226,7 +226,7 @@ fun ModelHubScreen(padding: PaddingValues) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("MODEL HUB", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                 Text("Chọn bộ não cho OVERMIND", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Tìm model GGUF từ Hugging Face Hub. Chọn model sẽ lưu cấu hình trong ứng dụng.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text("Tìm model trên Hugging Face Hub. Chọn model sẽ lưu cấu hình trong ứng dụng.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
         item {
@@ -391,7 +391,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                                     runCatching { HuggingFaceHubClient.search(query, context, installConfig) }
                                         .onSuccess {
                                             models = it
-                                            status = "Tìm thấy ${it.size} model GGUF."
+                                            status = "Tìm thấy ${it.size} repository phù hợp."
                                         }
                                         .onFailure {
                                             status = it.message ?: "Không thể tìm model."
@@ -430,7 +430,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("↓ ${model.downloads}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("★ ${model.likes}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("GGUF", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                        Text(if (installConfig.engine == ModelEngine.LLAMA_CPP) "GGUF" else "MODEL", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                     }
                     val relevantTags = model.tags.filter { it.contains("qwen", true) || it.contains("gguf", true) || it.contains("license", true) }.take(4)
                     if (relevantTags.isNotEmpty()) {
@@ -532,7 +532,7 @@ fun ModelHubScreen(padding: PaddingValues) {
         }
         item {
             Text(
-                "Tìm kiếm và chọn model GGUF. Đăng nhập HF dùng OAuth Device Flow; việc tải model và khởi chạy llama.cpp sẽ được nối ở bước tiếp theo.",
+                "Tìm kiếm repository, xem file tương thích và lưu lựa chọn. Đăng nhập HF dùng OAuth Device Flow; tải file và khởi chạy runtime sẽ được nối ở bước tiếp theo.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
