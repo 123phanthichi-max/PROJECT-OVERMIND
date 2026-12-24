@@ -93,6 +93,8 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
 
     val chatMessages = mutableStateListOf<UserChatMessage>()
     var chatDraft by mutableStateOf("")
+    // In-memory only: survives tab changes through the ViewModel, never enters saved state.
+    var apiKeyDraft by mutableStateOf("")
     var chatBusy by mutableStateOf(false)
         private set
 
