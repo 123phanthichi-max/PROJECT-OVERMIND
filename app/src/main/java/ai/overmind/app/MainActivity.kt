@@ -417,6 +417,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 Box {
                     OutlinedButton(
                         onClick = { menuExpanded = true },
+                        enabled = !viewModel.apiTesting,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
@@ -446,7 +447,8 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 Text("MODEL ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 OutlinedTextField(
                     value = model,
-                    onValueChange = { model = it; viewModel.clearApiTestResult() },
+                    onValueChange = { model = it; status = ""; viewModel.clearApiTestResult() },
+                    enabled = !viewModel.apiTesting,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("Ví dụ: gpt-4o-mini", color = Muted) },
@@ -460,7 +462,8 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 Text("API BASE URL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 OutlinedTextField(
                     value = baseUrl,
-                    onValueChange = { baseUrl = it; viewModel.clearApiTestResult() },
+                    onValueChange = { baseUrl = it; status = ""; viewModel.clearApiTestResult() },
+                    enabled = !viewModel.apiTesting,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text("https://.../v1", color = Muted) },
@@ -480,7 +483,8 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                 }
                 OutlinedTextField(
                     value = viewModel.apiKeyDraft,
-                    onValueChange = { viewModel.apiKeyDraft = it; viewModel.clearApiTestResult() },
+                    onValueChange = { viewModel.apiKeyDraft = it; status = ""; viewModel.clearApiTestResult() },
+                    enabled = !viewModel.apiTesting,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = { Text(if (hasSavedKey) "Để trống để giữ key hiện tại" else "Dán API key tại đây", color = Muted) },
@@ -515,6 +519,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
+                    enabled = !viewModel.apiTesting,
                     shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Violet)
                 ) {
@@ -570,7 +575,8 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                             status = "Đã xóa API key đã lưu trên thiết bị."
                             statusGood = true
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !viewModel.apiTesting
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFFF8B8B))
                         Spacer(Modifier.width(6.dp))
