@@ -144,4 +144,5 @@ Hugging Face is storage/discovery, not an inference runtime.
 - On resume, acknowledged chunks are skipped; the source file whole SHA-256 is rechecked before any new chunk is sent.
 - The source model is never deleted automatically. The remote staging copy is not yet uploaded to Hugging Face, and no chunk is deleted from InstaBox.
 - Hugging Face write authorization remains a separate explicit integration. Existing OAuth is read-only; it is not reused for repository writes or silently broadened.
-- Requires device/real-machine testing for response compatibility and large-file throughput. No transfer screen or end-to-end Hugging Face sync is claimed yet.
+- Model Hub now lists verified local Model Library artifacts, creates or resumes a per-file transfer manifest, and exposes pause/resume through the Transfer Engine panel.
+- Requires device/real-machine testing for response compatibility and large-file throughput. End-to-end Hugging Face sync is not claimed yet.

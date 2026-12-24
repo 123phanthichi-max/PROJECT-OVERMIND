@@ -467,7 +467,7 @@ private fun ModelTransferPanel(context: Context) {
                                     }
                                 }
                             },
-                            enabled = connected && (busy || savedManifest?.isStagedOnInstaBox != true),
+                            enabled = connected && ((!busy && savedManifest?.isStagedOnInstaBox != true) || (busy && activeSourceSha == entry.sha256)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(if (busy && activeSourceSha == entry.sha256) "Tạm dừng transfer" else if (savedManifest?.isStagedOnInstaBox == true) "Đã staging" else if (savedManifest != null) "Tiếp tục transfer" else "Chuyển sang InstaBox")
