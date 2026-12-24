@@ -136,7 +136,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                         padding = padding,
                         prompt = prompt,
                         onPromptChange = { prompt = it },
-                        running = false,
+                        viewModel = swarmViewModel,
                         onRun = { if (prompt.isNotBlank()) selected = Tab.Swarm },
                         onSettingsClick = { selected = Tab.Settings }
                     )
@@ -186,10 +186,25 @@ private fun HomeScreen(
     padding: PaddingValues,
     prompt: String,
     onPromptChange: (String) -> Unit,
-    running: Boolean,
+    viewModel: SwarmViewModel,
     onRun: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
+    fun agentStatus(role: String): String {
+        val latest = viewModel.stages.lastOrNull { it.agent == role }
+        if (latest == null) return if (viewModel.running) "Queued" else "Standby"
+        return when (latest.status) {
+            StageStatus.WAITING -> "Queued"
+            StageStatus.RUNNING -> "Working"
+            StageStatus.COMPLETED -> "Completed"
+            StageStatus.FAILED -> "Failed"
+        }
+    }
+
+    val latestMission = viewModel.missionHistory.firstOrNull()
+    val activeCount = viewModel.activeTaskRuns
+    val missionCount = viewModel.missionHistory.size
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
@@ -263,6 +278,7 @@ private fun HomeScreen(
                     )
                     BouncyButton(
                         onClick = onRun,
+                        enabled = prompt.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().height(49.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Violet)
@@ -280,30 +296,36 @@ private fun HomeScreen(
         item {
             SectionHeader("AGENT SWARM", "View team", Icons.Rounded.Groups)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AgentCard("CORE", "Commander", "Standby", Violet, Icons.Rounded.Psychology, Modifier.weight(1f))
-                AgentCard("AGENT 01", "Researcher", "Standby", Cyan, Icons.Rounded.Search, Modifier.weight(1f))
+                AgentCard("CORE", "Commander", agentStatus("Commander"), Violet, Icons.Rounded.Psychology, Modifier.weight(1f))
+                AgentCard("AGENT 01", "Researcher", agentStatus("Researcher"), Cyan, Icons.Rounded.Search, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AgentCard("AGENT 02", "Builder", "Standby", Green, Icons.Rounded.Code, Modifier.weight(1f))
-                AgentCard("AGENT 03", "Critic", "Standby", Color(0xFFFFB86B), Icons.Rounded.Rule, Modifier.weight(1f))
+                AgentCard("AGENT 02", "Builder", agentStatus("Builder"), Green, Icons.Rounded.Code, Modifier.weight(1f))
+                AgentCard("AGENT 03", "Critic", agentStatus("Critic"), Color(0xFFFFB86B), Icons.Rounded.Rule, Modifier.weight(1f))
             }
         }
         item {
             SectionHeader("LIVE OVERVIEW", "All systems", Icons.Rounded.Insights)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("ACTIVE TASKS", "00", "No tasks running", Modifier.weight(1f))
+                MetricCard("ACTIVE TASKS", activeCount.toString().padStart(2, '0'), if (viewModel.running) "Mission is in progress" else "Approved tasks executing", Modifier.weight(1f))
                 MetricCard("AGENT ROLES", "04", "Independent model routing", Modifier.weight(1f))
-                MetricCard("SUCCESS RATE", "—", "Awaiting data", Modifier.weight(1f))
+                MetricCard("SAVED MISSIONS", missionCount.toString().padStart(2, '0'), "Stored on this device", Modifier.weight(1f))
             }
         }
         item {
             SectionHeader("ACTIVITY", "View log", Icons.Rounded.Bolt)
             Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    ActivityRow("Workspace initialized", "Overmind core is ready", "NOW", Green, Icons.Rounded.CheckCircle)
+                    ActivityRow("Private Workspace", "App-local storage is available", "LOCAL", Green, Icons.Rounded.FolderOpen)
                     HorizontalDivider(color = Color(0xFF263247))
-                    ActivityRow("Swarm standing by", "3 specialist agents available", "READY", Cyan, Icons.Rounded.Groups)
+                    if (viewModel.running) {
+                        ActivityRow("Mission in progress", viewModel.activeMissionName.take(45), "LIVE", Cyan, Icons.Rounded.Groups)
+                    } else if (latestMission != null) {
+                        ActivityRow("Last mission saved", latestMission.outcome.mission.take(45), android.text.format.DateFormat.format("dd/MM HH:mm", latestMission.createdAt).toString(), Cyan, Icons.Rounded.History)
+                    } else {
+                        ActivityRow("No mission yet", "Open Mission Control to start the first run", "READY", Muted, Icons.Rounded.Groups)
+                    }
                 }
             }
         }
@@ -1350,7 +1372,7 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
 private fun WorkspaceScreen(padding: PaddingValues) {
     val context = LocalContext.current
     var refreshKey by rememberSaveable { mutableIntStateOf(0) }
-    var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedName by remember { mutableStateOf<String?>(null) }
     var selectedContent by remember { mutableStateOf("") }
     val workspace = remember { java.io.File(context.filesDir, "overmind_workspace") }
     val files = remember(refreshKey) {
@@ -1452,13 +1474,6 @@ private fun SimpleScreen(padding: PaddingValues, title: String, subtitle: String
     }
 }
 
-
-private data class ChatMessage(
-    val id: Long,
-    val text: String,
-    val fromUser: Boolean,
-    val time: String
-)
 
 @Composable
 private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
@@ -1649,14 +1664,11 @@ private fun ChatTopBar(onNewChat: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).background(Cyan, CircleShape))
                 Spacer(Modifier.width(6.dp))
-                Text("Coordinator · UI preview", color = Muted, fontSize = 10.sp)
+                Text("Private user chat · separate from agent room", color = Muted, fontSize = 10.sp)
             }
         }
         IconButton(onClick = onNewChat) {
             Icon(Icons.Rounded.Add, contentDescription = "New chat", tint = White)
-        }
-        IconButton(onClick = { }) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = Muted)
         }
     }
 }
