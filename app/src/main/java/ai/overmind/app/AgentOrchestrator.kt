@@ -147,6 +147,11 @@ object AgentOrchestrator {
                     toolHistory.add("assistant" to currentOutput)
                 }
 
+                if (toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)) {
+                    currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi và không được tính là kết quả đã hoàn thành.\n\n" +
+                        AgentToolRegistry.removeToolRequestLines(currentOutput)
+                }
+
                 val finalAgentOutput = if (toolAudit.isNotEmpty()) {
                     "${currentOutput}\n\n---\nNHẬT KÝ CÔNG CỤ\n" +
                         toolAudit.joinToString("\n\n") { it.auditLine() + "\n" + it.summary }
@@ -502,6 +507,11 @@ object AgentOrchestrator {
                     route = route
                 ).take(10000)
                 history.add("assistant" to currentOutput)
+            }
+
+            if (toolAudit.size >= 2 && AgentToolRegistry.hasToolRequest(currentOutput)) {
+                currentOutput = "Đã đạt giới hạn 2 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi và không được tính là kết quả đã hoàn thành.\n\n" +
+                    AgentToolRegistry.removeToolRequestLines(currentOutput)
             }
 
             val result = if (toolAudit.isEmpty()) firstOutput else buildString {
