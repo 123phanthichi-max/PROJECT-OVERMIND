@@ -89,12 +89,28 @@ object AgentToolRegistry {
     }
 
     suspend fun executeRequested(context: Context, role: String, modelOutput: String): AgentToolResult? {
-        val requestLine = modelOutput.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.startsWith(MARKER) } ?: return null
+        var insideCodeFence = false
+        var requestLine: String? = null
+        for (rawLine in modelOutput.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.startsWith("```")) {
+                insideCodeFence = !insideCodeFence
+                continue
+            }
+            if (line.startsWith(MARKER)) {
+                if (insideCodeFence) {
+                    return AgentToolResult("invalid_request", false, "Marker công cụ nằm trong code block nên không được thực thi.")
+                }
+                if (requestLine != null) {
+                    return AgentToolResult("invalid_request", false, "Mỗi lượt chỉ được yêu cầu đúng một công cụ.")
+                }
+                requestLine = line
+            }
+        }
+        val validatedRequestLine = requestLine ?: return null
 
         return try {
-            val request = JSONObject(requestLine.removePrefix(MARKER).trim())
+            val request = JSONObject(validatedRequestLine.removePrefix(MARKER).trim())
             val name = request.optString("name").trim()
             require(name.isNotBlank()) { "Tên công cụ đang trống." }
             val args = request.optJSONObject("arguments")
