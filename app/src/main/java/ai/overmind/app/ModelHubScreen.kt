@@ -609,8 +609,9 @@ fun ModelHubScreen(padding: PaddingValues) {
                         Text("SHA-256: ${selectedFileSha.ifBlank { "Chưa có" }}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(downloadStatus, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         downloadProgress?.let { progress ->
-                            if (progress.fraction != null) {
-                                LinearProgressIndicator(progress = progress.fraction.toFloat(), modifier = Modifier.fillMaxWidth())
+                            val fraction = progress.fraction
+                            if (fraction != null) {
+                                LinearProgressIndicator(progress = fraction.toFloat(), modifier = Modifier.fillMaxWidth())
                             } else {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
