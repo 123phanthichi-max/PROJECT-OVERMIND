@@ -275,8 +275,8 @@ internal object InstaBoxClient {
         require(host != "localhost" && !host.endsWith(".localhost") && !host.endsWith(".local")) {
             "Không cho phép truy cập localhost hoặc hostname nội bộ."
         }
-        val isIpv4Literal = Regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}$").matches(host)
-        require(!isIpv4Literal) { "Phiên bản này chỉ cho phép hostname công khai, không nhận IP literal." }
+        val isNumericAddress = Regex("^(?:[0-9.]+|0x[0-9a-f]+)$", RegexOption.IGNORE_CASE).matches(host)
+        require(!isNumericAddress) { "Phiên bản này chỉ cho phép hostname công khai, không nhận IP literal." }
         require(!host.startsWith("[") && !host.contains(":")) {
             "Không cho phép địa chỉ IPv6 trực tiếp trong phiên bản này."
         }
@@ -314,10 +314,15 @@ internal object InstaBoxClient {
                 "type_text" -> {
                     require(step.text.length <= 2000) { "Mỗi lần nhập văn bản tối đa 2000 ký tự." }
                     val lower = step.text.trim().lowercase()
-                    require(!Regex("^(chrome|file|javascript|data|about):").containsMatchIn(lower) &&
-                        !lower.contains("localhost") && !lower.contains("127.0.0.1") &&
-                        !lower.contains("192.168.") && !lower.contains("10.0.0.")) {
-                        "Không cho phép điều hướng tới URL nội bộ hoặc scheme đặc quyền qua bàn phím."
+                    require(!Regex("^(chrome|file|javascript|data|about):").containsMatchIn(lower)) {
+                        "Không cho phép scheme đặc quyền qua bàn phím."
+                    }
+                    val embeddedUrls = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).findAll(step.text)
+                    embeddedUrls.forEach { match ->
+                        val candidate = match.value.trimEnd('.', ',', ';', ')', ']', '}', '"', '\\'')
+                        runCatching { validateBrowserUrl(candidate) }.getOrElse {
+                            throw IllegalArgumentException("Không cho phép điều hướng tới URL nội bộ hoặc IP literal qua bàn phím.")
+                        }
                     }
                 }
                 "wait" -> require(step.milliseconds in 0..5000) {
