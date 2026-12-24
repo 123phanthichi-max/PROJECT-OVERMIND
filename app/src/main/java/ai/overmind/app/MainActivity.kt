@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 private fun OvermindApp(swarmViewModel: SwarmViewModel) {
     var selected by rememberSaveable { mutableStateOf(Tab.Home) }
     var prompt by rememberSaveable { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -109,7 +111,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     Tab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = selected == tab,
-                            onClick = { selected = tab },
+                            onClick = { focusManager.clearFocus(); selected = tab },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label, fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
@@ -137,8 +139,8 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                         prompt = prompt,
                         onPromptChange = { prompt = it },
                         viewModel = swarmViewModel,
-                        onRun = { if (prompt.isNotBlank()) selected = Tab.Swarm },
-                        onSettingsClick = { selected = Tab.Settings }
+                        onRun = { if (prompt.isNotBlank()) { focusManager.clearFocus(); selected = Tab.Swarm } },
+                        onSettingsClick = { focusManager.clearFocus(); selected = Tab.Settings }
                     )
                 }
                 Box(
