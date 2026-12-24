@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   # Keep manual builds available. This one-time build trigger is limited
-  # to workflow-file changes, so ordinary app source commits stay quiet.
+  # to workflow-file changes, so ordinary app source commits stay quiet. (build request 2026-12-24)
   workflow_dispatch:
   push:
     branches:
