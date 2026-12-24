@@ -536,7 +536,8 @@ internal object InstaBoxClient {
     ) {
         require(pid > 0 && windowId > 0) { "Browser window cần pid và window_id hợp lệ." }
         val script = """
-            import pathlib, subprocess, sys
+            import os, pathlib, subprocess, sys
+            os.environ["DISPLAY"] = ":1"
             pid, window_id = int(sys.argv[1]), int(sys.argv[2])
             actual = subprocess.run(
                 ["xdotool", "getwindowpid", str(window_id)],
