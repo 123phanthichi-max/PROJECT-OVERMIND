@@ -38,6 +38,55 @@ data class HubModel(
 )
 
 object HuggingFaceHubClient {
+    suspend fun listFiles(repoId: String, context: Context): List<HubModelFile> = withContext(Dispatchers.IO) {
+        require(ModelFileCatalog.isValidRepoId(repoId)) { "Model ID không hợp lệ." }
+        val encodedRepo = repoId.split("/").joinToString("/") {
+            java.net.URLEncoder.encode(it, "UTF-8")
+        }
+        val url = URL("https://huggingface.co/api/models/$encodedRepo?blobs=true")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 25000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "PROJECT-OVERMIND/ModelFileCatalog")
+            HuggingFaceAuth.authorizationHeader(context)?.let { setRequestProperty("Authorization", it) }
+            instanceFollowRedirects = false
+        }
+        try {
+            val code = connection.responseCode
+            require(code in 200..299) { "Hugging Face trả về HTTP $code khi đọc danh sách file." }
+            val output = StringBuilder()
+            connection.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8192)
+                var total = 0
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 4_000_000) { "Danh sách file vượt giới hạn an toàn." }
+                    output.append(buffer, 0, count)
+                }
+            }
+            val siblings = JSONObject(output.toString()).optJSONArray("siblings") ?: JSONArray()
+            buildList {
+                for (i in 0 until minOf(siblings.length(), 2000)) {
+                    val item = siblings.optJSONObject(i) ?: continue
+                    val path = item.optString("rfilename").takeIf { it.isNotBlank() } ?: continue
+                    val size = item.optLong("size", -1L).takeIf { it >= 0L }
+                    val lfs = item.optJSONObject("lfs")
+                    val rawOid = lfs?.optString("oid").orEmpty()
+                    val digest = rawOid.removePrefix("sha256:").takeIf {
+                        it.matches(Regex("^[a-fA-F0-9]{64}$"))
+                    }
+                    runCatching { HubModelFile(path, size, digest) }.getOrNull()?.let(::add)
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun search(query: String, context: Context, config: ModelInstallConfig): List<HubModel> = withContext(Dispatchers.IO) {
         val encoded = java.net.URLEncoder.encode(query.trim(), "UTF-8")
         val filter = ModelInstallPolicy.searchFilter(config)?.let { "&filter=$it" }.orEmpty()
@@ -95,6 +144,8 @@ object ModelHubStore {
     private const val KEY_SELECTED = "selected_repo"
     private const val KEY_ENGINE = "install_engine"
     private const val KEY_QUANT = "install_quantization"
+    private const val KEY_SELECTED_FILE = "selected_file"
+    private const val KEY_SELECTED_FILE_SHA = "selected_file_sha256"
 
     fun installConfig(context: Context): ModelInstallConfig {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -111,6 +162,22 @@ object ModelHubStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_ENGINE, config.engine.name)
             .putString(KEY_QUANT, config.quantization.name)
+            .apply()
+    }
+
+    fun selectedFile(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SELECTED_FILE, "") ?: ""
+
+    fun selectedFileSha256(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SELECTED_FILE_SHA, "") ?: ""
+
+    fun selectFile(context: Context, file: HubModelFile) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_SELECTED_FILE, file.path)
+            .putString(KEY_SELECTED_FILE_SHA, file.sha256.orEmpty())
             .apply()
     }
 
@@ -140,6 +207,10 @@ fun ModelHubScreen(padding: PaddingValues) {
     var query by remember { mutableStateOf("Qwen3") }
     var models by remember { mutableStateOf<List<HubModel>>(emptyList()) }
     var selected by remember { mutableStateOf(ModelHubStore.selected(context)) }
+    var selectedFile by remember { mutableStateOf(ModelHubStore.selectedFile(context)) }
+    var fileCatalogs by remember { mutableStateOf<Map<String, List<HubModelFile>>>(emptyMap()) }
+    var fileLoading by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var fileErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var installConfig by remember { mutableStateOf(ModelHubStore.installConfig(context)) }
     var engineMenu by remember { mutableStateOf(false) }
     var quantMenu by remember { mutableStateOf(false) }
@@ -345,6 +416,8 @@ fun ModelHubScreen(padding: PaddingValues) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("MODEL ĐANG CHỌN", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(selected, fontWeight = FontWeight.Bold)
+                        if (selectedFile.isNotBlank()) Text("File: $selectedFile", fontSize = 12.sp)
+                        else Text("Chưa chọn file cụ thể.", fontSize = 12.sp)
                         Text("Đã lưu lựa chọn. Chưa tải hoặc khởi chạy model trên máy chủ.", fontSize = 12.sp)
                     }
                 }
@@ -366,7 +439,82 @@ fun ModelHubScreen(padding: PaddingValues) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
+                                if (model.id !in fileLoading) {
+                                    fileLoading = fileLoading + model.id
+                                    fileErrors = fileErrors - model.id
+                                    scope.launch {
+                                        runCatching { HuggingFaceHubClient.listFiles(model.id, context) }
+                                            .onSuccess { loaded -> fileCatalogs = fileCatalogs + (model.id to loaded) }
+                                            .onFailure { error -> fileErrors = fileErrors + (model.id to (error.message ?: "Không đọc được danh sách file.")) }
+                                        fileLoading = fileLoading - model.id
+                                    }
+                                }
+                            },
+                            enabled = model.id !in fileLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (model.id in fileLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            else Text("Xem file")
+                        }
+                        OutlinedButton(
+                            onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${model.id}")))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Xem kho") }
+                        Button(
+                            onClick = {
+                                ModelHubStore.select(context, model.id)
+                                selected = model.id
+                                status = "Đã chọn kho ${model.id}. Hãy chọn file cụ thể trước khi tải."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (selected == model.id) "Đã chọn kho" else "Chọn kho") }
+                    }
+                    fileErrors[model.id]?.let { error ->
+                        Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                    }
+                    fileCatalogs[model.id]?.let { allFiles ->
+                        val compatible = ModelFileCatalog.compatible(allFiles, installConfig)
+                        Text("FILE TƯƠNG THÍCH: ${compatible.size}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                        if (compatible.isEmpty()) {
+                            Text(
+                                if (installConfig.engine == ModelEngine.LLAMA_CPP)
+                                    "Kho này không có file GGUF khớp ${installConfig.quantization.name}. Chọn quantization khác hoặc kho khác."
+                                else "Không tìm thấy file trọng số thuộc định dạng được hỗ trợ.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            compatible.take(30).forEach { candidate ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(candidate.path, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            candidate.sizeBytes?.let { String.format(java.util.Locale.US, "%.2f GB", it / 1_000_000_000.0) } ?: "Kích thước chưa rõ",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(onClick = {
+                                        ModelHubStore.selectFile(context, candidate)
+                                        ModelHubStore.select(context, model.id)
+                                        selected = model.id
+                                        selectedFile = candidate.path
+                                        status = "Đã chọn file ${candidate.path}. Chưa tải file."
+                                    }) {
+                                        Text(if (selected == model.id && selectedFile == candidate.path) "Đã chọn" else "Chọn")
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                            if (compatible.size > 30) Text("Đang hiển thị 30/${compatible.size} file phù hợp.", fontSize = 10.sp)
+                        }
+                    }
                             },
                             modifier = Modifier.weight(1f)
                         ) { Text("Xem kho") }
