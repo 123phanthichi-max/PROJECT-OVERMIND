@@ -37,7 +37,7 @@ object InstaBoxConfigStore {
 
     fun machineId(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MACHINE, "m_agrj3yadvlkdebzdghao7avffe") ?: ""
+            .getString(KEY_MACHINE, "") ?: ""
 
     fun hasApiKey(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(KEY_API)
