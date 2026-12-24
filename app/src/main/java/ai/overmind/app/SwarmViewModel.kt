@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -75,6 +76,13 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     var chatBusy by mutableStateOf(false)
         private set
 
+    private var chatGeneration = 0L
+    private var chatJob: Job? = null
+
+    private fun trimChatHistory() {
+        while (chatMessages.size > 160) chatMessages.removeAt(0)
+    }
+
     private val chatSystemPrompt = """
         Bạn là OVERMIND, trợ lý trò chuyện trực tiếp với người dùng.
         Đây là phòng chat người dùng, tách biệt hoàn toàn với phòng làm việc nội bộ.
@@ -87,6 +95,10 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     """.trimIndent()
 
     fun startNewUserChat() {
+        chatGeneration += 1
+        chatJob?.cancel()
+        chatJob = null
+        chatBusy = false
         chatMessages.clear()
         chatMessages.add(
             UserChatMessage(
@@ -112,20 +124,24 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         chatDraft = ""
+        trimChatHistory()
         UserChatStore.save(appContext, chatMessages)
         chatBusy = true
+        val requestGeneration = chatGeneration
+        val history = chatMessages.map { item ->
+            (if (item.fromUser) "user" else "assistant") to item.text
+        }
 
-        viewModelScope.launch {
+        chatJob = viewModelScope.launch {
             try {
-                val history = chatMessages.map { item ->
-                    (if (item.fromUser) "user" else "assistant") to item.text
-                }
                 val answer = ApiCompatibleClient.chat(
                     context = appContext,
                     history = history,
                     systemPrompt = chatSystemPrompt,
-                    route = AgentRouteStore.get(appContext, "commander")
+                    route = AgentRouteStore.get(appContext, "commander"),
+                    allowMemoryCommands = true
                 )
+                if (requestGeneration != chatGeneration) return@launch
                 chatMessages.add(
                     UserChatMessage(
                         id = System.currentTimeMillis() + 1,
@@ -134,21 +150,27 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                         time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
                     )
                 )
+                trimChatHistory()
                 UserChatStore.save(appContext, chatMessages)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                if (requestGeneration != chatGeneration) return@launch
                 chatMessages.add(
                     UserChatMessage(
                         id = System.currentTimeMillis() + 1,
-                        text = "Không thể gọi API: ${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
+                        text = "Không thể gọi API: \${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
                         fromUser = false,
                         time = "CONNECTION ERROR"
                     )
                 )
+                trimChatHistory()
                 UserChatStore.save(appContext, chatMessages)
             } finally {
-                chatBusy = false
+                if (requestGeneration == chatGeneration) {
+                    chatBusy = false
+                    chatJob = null
+                }
             }
         }
     }
@@ -172,6 +194,16 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     init {
         AgentMessageBus.recoverInterruptedTasks(appContext)
         missionHistory.addAll(MissionStore.loadAll(appContext))
+        missionHistory.firstOrNull()?.let { latest ->
+            outcome = latest.outcome
+            activeMissionName = latest.outcome.mission
+            completedTaskIds = latest.completedTaskIds
+            busMessages.addAll(AgentMessageBus.messages(appContext, latest.outcome.missionId).takeLast(80))
+            boardTasks.addAll(
+                AgentMessageBus.ensureTasks(appContext, latest.outcome.missionId, latest.outcome.tasks)
+                    .map { it.copy(completed = it.id in latest.completedTaskIds || it.completed) }
+            )
+        }
         chatMessages.addAll(UserChatStore.load(appContext))
         if (chatMessages.isEmpty()) {
             chatMessages.add(
