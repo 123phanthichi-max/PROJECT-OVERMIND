@@ -615,7 +615,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                     Text("BẢO MẬT API KEY", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
                 Text(
-                    "Key được mã hóa bằng Android Keystore và lưu riêng trên thiết bị. Key không được ghi vào mã nguồn hay GitHub. Chỉ nhập key của tài khoản bạn được phép sử dụng, và không gửi key vào khung chat.",
+                    "Key được mã hóa bằng Android Keystore và lưu riêng trên thiết bị. Key không được ghi vào mã nguồn hay GitHub. Chỉ nhập key của tài khoản bạn được phép sử dụng, và không gửi key vào khung chat. Những mục bạn chủ động lưu vào bộ nhớ sẽ được thêm vào prompt và gửi tới provider đang xử lý yêu cầu.",
                     color = Color(0xFFB6C3D8), fontSize = 11.sp, lineHeight = 17.sp
                 )
                 Text(
