@@ -40,6 +40,14 @@ object AgentToolRegistry {
             "workspace.insert_line" to """{"name":"workspace.insert_line","description":"Insert a line at a one-based line number in a workspace file","arguments":{"filename":"notes.md","line":2,"content":"new line"}}""",
             "workspace.remove_line" to """{"name":"workspace.remove_line","description":"Remove a one-based line from a workspace file","arguments":{"filename":"notes.md","line":2}}""",
             "workspace.stats" to """{"name":"workspace.stats","description":"Get line, word, character and byte counts for a workspace file","arguments":{"filename":"notes.md"}}""",
+            "workspace.format_text" to """{"name":"workspace.format_text","description":"Normalize line endings and trailing whitespace in a text file","arguments":{"filename":"notes.md"}}""",
+            "workspace.find_once" to """{"name":"workspace.find_once","description":"Find the first exact occurrence of text and return its line number","arguments":{"filename":"notes.md","query":"search phrase"}}""",
+            "workspace.count_matches" to """{"name":"workspace.count_matches","description":"Count exact occurrences of a text fragment in a file","arguments":{"filename":"notes.md","query":"search phrase"}}""",
+            "workspace.toc" to """{"name":"workspace.toc","description":"Generate a Markdown table of contents from heading lines","arguments":{"filename":"guide.md"}}""",
+            "workspace.validate_markdown" to """{"name":"workspace.validate_markdown","description":"Check common Markdown structure issues without changing the file","arguments":{"filename":"guide.md"}}""",
+            "workspace.merge_files" to """{"name":"workspace.merge_files","description":"Merge two workspace text files into a new file without overwriting","arguments":{"first":"part1.md","second":"part2.md","destination":"combined.md"}}""",
+            "workspace.split_file" to """{"name":"workspace.split_file","description":"Split a text file at a one-based line into two new files","arguments":{"filename":"long.md","line":20,"first_output":"part1.md","second_output":"part2.md"}}""",
+            "workspace.create_template" to """{"name":"workspace.create_template","description":"Create a new Markdown project document from a named template","arguments":{"filename":"plan.md","template":"project_plan","title":"Project title"}}""",
             "commander.plan.create" to """{"name":"commander.plan.create","description":"Save a structured mission plan in the private workspace","arguments":{"title":"Plan title","objective":"Desired outcome","steps":"1. Step one\\n2. Step two","acceptance":"Acceptance criteria"}}""",
             "commander.checklist.create" to """{"name":"commander.checklist.create","description":"Create an actionable mission checklist","arguments":{"title":"Checklist title","items":"Item one\\nItem two"}}""",
             "commander.risk.create" to """{"name":"commander.risk.create","description":"Record risks, impact and mitigation in a risk register","arguments":{"title":"Risk register","risks":"Risk: ...\\nImpact: ...\\nMitigation: ..."}}""",
@@ -50,7 +58,7 @@ object AgentToolRegistry {
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
                 (name !in setOf("workspace.write", "workspace.append") || role == "builder") &&
-                (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats") || role == "builder") &&
+                (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template") || role == "builder") &&
                 (name !in setOf("web.search", "web.open") || role == "researcher") &&
                 (name !in setOf("commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create") || role == "commander")
         }
@@ -87,6 +95,14 @@ object AgentToolRegistry {
             if ("workspace.insert_line" in enabledNames) add("""Ví dụ chèn dòng: $MARKER{"name":"workspace.insert_line","arguments":{"filename":"notes.md","line":2,"content":"new line"}}""")
             if ("workspace.remove_line" in enabledNames) add("""Ví dụ xóa dòng: $MARKER{"name":"workspace.remove_line","arguments":{"filename":"notes.md","line":2}}""")
             if ("workspace.stats" in enabledNames) add("""Ví dụ thống kê tệp: $MARKER{"name":"workspace.stats","arguments":{"filename":"notes.md"}}""")
+            if ("workspace.format_text" in enabledNames) add("""Ví dụ chuẩn hóa văn bản: $MARKER{"name":"workspace.format_text","arguments":{"filename":"notes.md"}}""")
+            if ("workspace.find_once" in enabledNames) add("""Ví dụ tìm vị trí: $MARKER{"name":"workspace.find_once","arguments":{"filename":"notes.md","query":"từ khóa"}}""")
+            if ("workspace.count_matches" in enabledNames) add("""Ví dụ đếm kết quả: $MARKER{"name":"workspace.count_matches","arguments":{"filename":"notes.md","query":"từ khóa"}}""")
+            if ("workspace.toc" in enabledNames) add("""Ví dụ tạo mục lục: $MARKER{"name":"workspace.toc","arguments":{"filename":"guide.md"}}""")
+            if ("workspace.validate_markdown" in enabledNames) add("""Ví dụ kiểm tra Markdown: $MARKER{"name":"workspace.validate_markdown","arguments":{"filename":"guide.md"}}""")
+            if ("workspace.merge_files" in enabledNames) add("""Ví dụ ghép tệp: $MARKER{"name":"workspace.merge_files","arguments":{"first":"part1.md","second":"part2.md","destination":"combined.md"}}""")
+            if ("workspace.split_file" in enabledNames) add("""Ví dụ tách tệp: $MARKER{"name":"workspace.split_file","arguments":{"filename":"long.md","line":20,"first_output":"part1.md","second_output":"part2.md"}}""")
+            if ("workspace.create_template" in enabledNames) add("""Ví dụ tạo mẫu: $MARKER{"name":"workspace.create_template","arguments":{"filename":"plan.md","template":"project_plan","title":"Tên dự án"}}""")
             if ("commander.plan.create" in enabledNames) add("""Ví dụ lập kế hoạch: $MARKER{"name":"commander.plan.create","arguments":{"title":"Kế hoạch","objective":"Mục tiêu","steps":"Bước 1\\nBước 2","acceptance":"Tiêu chí nghiệm thu"}}""")
             if ("commander.checklist.create" in enabledNames) add("""Ví dụ checklist: $MARKER{"name":"commander.checklist.create","arguments":{"title":"Checklist","items":"Việc 1\\nViệc 2"}}""")
             if ("commander.risk.create" in enabledNames) add("""Ví dụ sổ rủi ro: $MARKER{"name":"commander.risk.create","arguments":{"title":"Rủi ro","risks":"Rủi ro: ...; Tác động: ...; Giảm thiểu: ..."}}""")
@@ -149,7 +165,7 @@ object AgentToolRegistry {
             val roleAllowed = when (name) {
                 "workspace.list", "workspace.read", "workspace.search" -> true
                 "workspace.write", "workspace.append" -> role == "builder"
-                "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats" -> role == "builder"
+                "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template -> role == "builder"
                 "web.search", "web.open" -> role == "researcher"
                 "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
                 else -> false
@@ -174,6 +190,14 @@ object AgentToolRegistry {
                 "workspace.insert_line" -> insertLine(context, args.optString("filename"), args.optInt("line"), args.optString("content"))
                 "workspace.remove_line" -> removeLine(context, args.optString("filename"), args.optInt("line"))
                 "workspace.stats" -> fileStats(context, args.optString("filename"))
+                "workspace.format_text" -> formatText(context, args.optString("filename"))
+                "workspace.find_once" -> findOnce(context, args.optString("filename"), args.optString("query"))
+                "workspace.count_matches" -> countMatches(context, args.optString("filename"), args.optString("query"))
+                "workspace.toc" -> generateToc(context, args.optString("filename"))
+                "workspace.validate_markdown" -> validateMarkdown(context, args.optString("filename"))
+                "workspace.merge_files" -> mergeFiles(context, args.optString("first"), args.optString("second"), args.optString("destination"))
+                "workspace.split_file" -> splitFile(context, args.optString("filename"), args.optInt("line"), args.optString("first_output"), args.optString("second_output"))
+                "workspace.create_template" -> createTemplate(context, args.optString("filename"), args.optString("template"), args.optString("title"))
                 "commander.plan.create" -> createPlan(context, args)
                 "commander.checklist.create" -> createChecklist(context, args)
                 "commander.risk.create" -> createRiskRegister(context, args)
@@ -264,6 +288,98 @@ object AgentToolRegistry {
         val nextAction = requiredArgument(args, "next_action", 2000)
         return createCommanderArtifact(context, "handoff", "Bàn giao cho $recipient",
             "## Người nhận\n$recipient\n\n## Bối cảnh và kết quả\n$summary\n\n## Hành động tiếp theo\n$nextAction")
+    }
+
+    @Synchronized
+    private fun formatText(context: Context, filename: String): AgentToolResult {
+        val (file, original) = readBoundedFile(context, filename)
+        val normalized = original.replace("\r\n", "\n").replace("\r", "\n")
+            .lineSequence().map { it.trimEnd() }.joinToString("\n").trimEnd() + "\n"
+        atomicWrite(file, normalized.toByteArray(Charsets.UTF_8), replaceExisting = true)
+        return AgentToolResult("workspace.format_text", true, "Đã chuẩn hóa xuống dòng và khoảng trắng cuối dòng trong $filename.")
+    }
+
+    private fun findOnce(context: Context, filename: String, query: String): AgentToolResult {
+        require(query.isNotEmpty()) { "Từ khóa không được để trống." }
+        val (_, content) = readBoundedFile(context, filename)
+        val index = content.indexOf(query)
+        if (index < 0) return AgentToolResult("workspace.find_once", true, "Không tìm thấy đoạn văn bản.")
+        val line = content.substring(0, index).count { it == '\n' } + 1
+        return AgentToolResult("workspace.find_once", true, "Tìm thấy lần đầu ở dòng $line, vị trí ký tự $index.")
+    }
+
+    private fun countMatches(context: Context, filename: String, query: String): AgentToolResult {
+        require(query.isNotEmpty()) { "Từ khóa không được để trống." }
+        val (_, content) = readBoundedFile(context, filename)
+        return AgentToolResult("workspace.count_matches", true, "Có ${content.countOccurrences(query)} kết quả khớp chính xác trong $filename.")
+    }
+
+    @Synchronized
+    private fun generateToc(context: Context, filename: String): AgentToolResult {
+        val (file, content) = readBoundedFile(context, filename)
+        val headings = content.lineSequence().filter { it.matches(Regex("^#{1,6}\\s+.+")) }.toList()
+        require(headings.isNotEmpty()) { "Không tìm thấy heading Markdown." }
+        val toc = headings.joinToString("\n") { heading ->
+            val level = heading.takeWhile { it == '#' }.length
+            val title = heading.drop(level).trim()
+            val slug = title.lowercase().replace(Regex("[^\\p{L}\\p{N} -]"), "").trim().replace(Regex("\\s+"), "-")
+            "  ".repeat((level - 1).coerceAtMost(5)) + "- [$title](#$slug)"
+        }
+        val updated = content.trimEnd() + "\n\n## Mục lục\n\n" + toc + "\n"
+        require(updated.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Tệp sau khi tạo mục lục vượt giới hạn." }
+        atomicWrite(file, updated.toByteArray(Charsets.UTF_8), replaceExisting = true)
+        return AgentToolResult("workspace.toc", true, "Đã tạo mục lục từ ${headings.size} heading trong $filename.")
+    }
+
+    private fun validateMarkdown(context: Context, filename: String): AgentToolResult {
+        val (_, content) = readBoundedFile(context, filename)
+        val issues = mutableListOf<String>()
+        if (content.count { it == '`' } % 2 != 0) issues += "Số dấu backtick đơn không cân bằng."
+        if (Regex("^#{7,}\\s", RegexOption.MULTILINE).containsMatchIn(content)) issues += "Có heading vượt cấp 6."
+        if (Regex("!\\[[^]]*]\\(\\s*\\)").containsMatchIn(content)) issues += "Có ảnh Markdown thiếu URL."
+        if (Regex("\\[[^]]+]\\(\\s*\\)").containsMatchIn(content)) issues += "Có liên kết Markdown thiếu URL."
+        val result = if (issues.isEmpty()) "Không phát hiện lỗi cấu trúc phổ biến trong phạm vi kiểm tra."
+            else issues.joinToString("\n")
+        return AgentToolResult("workspace.validate_markdown", true, result)
+    }
+
+    @Synchronized
+    private fun mergeFiles(context: Context, first: String, second: String, destination: String): AgentToolResult {
+        val (_, left) = readBoundedFile(context, first)
+        val (_, right) = readBoundedFile(context, second)
+        val merged = left.trimEnd() + "\n\n" + right.trimStart()
+        require(merged.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Tệp ghép vượt giới hạn 64 KB." }
+        val result = writeFile(context, destination, merged)
+        return AgentToolResult("workspace.merge_files", result.success, "Đã ghép $first và $second vào $destination.")
+    }
+
+    @Synchronized
+    private fun splitFile(context: Context, filename: String, line: Int, firstOutput: String, secondOutput: String): AgentToolResult {
+        val (_, content) = readBoundedFile(context, filename)
+        val lines = content.split("\n")
+        require(line in 1 until lines.size) { "Vị trí tách phải nằm giữa các dòng của tệp." }
+        require(firstOutput != secondOutput && firstOutput != filename && secondOutput != filename) { "Tên tệp đầu ra phải khác nhau." }
+        val first = writeFile(context, firstOutput, lines.take(line).joinToString("\n"))
+        require(first.success) { first.summary }
+        try {
+            val second = writeFile(context, secondOutput, lines.drop(line).joinToString("\n"))
+            require(second.success) { second.summary }
+        } catch (error: Exception) {
+            resolve(context, firstOutput).delete()
+            throw error
+        }
+        return AgentToolResult("workspace.split_file", true, "Đã tách $filename thành $firstOutput và $secondOutput.")
+    }
+
+    private fun createTemplate(context: Context, filename: String, template: String, title: String): AgentToolResult {
+        require(title.isNotBlank() && title.length <= 180) { "Tiêu đề không hợp lệ." }
+        val content = when (template) {
+            "project_plan" -> "# $title\n\n## Mục tiêu\n\n## Phạm vi\n\n## Các bước thực hiện\n\n## Rủi ro\n\n## Tiêu chí nghiệm thu\n"
+            "bug_report" -> "# $title\n\n## Môi trường\n\n## Các bước tái hiện\n\n## Kết quả thực tế\n\n## Kết quả mong đợi\n\n## Bằng chứng\n"
+            "readme" -> "# $title\n\n## Giới thiệu\n\n## Cài đặt\n\n## Cách sử dụng\n\n## Kiểm thử\n\n## Giấy phép\n"
+            else -> error("Template không được hỗ trợ. Dùng project_plan, bug_report hoặc readme.")
+        }
+        return writeFile(context, filename, content).let { AgentToolResult("workspace.create_template", it.success, it.summary) }
     }
 
     private fun readBoundedFile(context: Context, filename: String): Pair<File, String> {
