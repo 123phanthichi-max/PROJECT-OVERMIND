@@ -15,7 +15,7 @@ All new permissions default to disabled.
 - `instabox.browser.start`: start/resume the cloud desktop at 1280x800 and launch Chromium in a dedicated blank profile.
 - `instabox.browser.open`: open a public HTTP/HTTPS URL in Chromium.
 - `instabox.browser.tools`: discover the machine's computer-use tool names and schemas.
-- `instabox.browser.call`: call only the allowlisted `get_desktop_state`, `list_windows`, and `run_steps` tools. A run is limited to 12 UI steps; screenshot payloads are not forwarded into the model context.
+- `instabox.browser.call`: call only the allowlisted `list_windows`, and `run_steps` tools. A run is limited to 12 UI steps; screenshot payloads are not forwarded into the model context.
 - `instabox.browser.watch`: observe the window list for 15-180 seconds, at 15-60 second intervals. Each observation is streamed immediately into the mission Message Bus/Mission Trace. It checks that the VM is already running and stops rather than waking a paused VM.
 
 Researcher can discover tools and use the bounded read-only watch. Builder can start/open/control the browser when the relevant permissions are explicitly enabled.
