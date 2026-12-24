@@ -17,11 +17,12 @@ data class StoredMission(
 object MissionStore {
     private const val PREFS = "overmind_mission_archive"
     private const val KEY_MISSIONS = "missions"
+    private const val KEY_CORRUPT_BACKUP = "missions_corrupt_backup"
     private const val MAX_MISSIONS = 30
 
     fun loadAll(context: Context): List<StoredMission> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MISSIONS, null) ?: return emptyList()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_MISSIONS, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
             buildList {
@@ -31,6 +32,9 @@ object MissionStore {
                 }
             }.sortedByDescending { it.createdAt }
         } catch (_: Exception) {
+            if (!prefs.contains(KEY_CORRUPT_BACKUP)) {
+                prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
+            }
             emptyList()
         }
     }
@@ -64,10 +68,12 @@ object MissionStore {
     private fun write(context: Context, missions: List<StoredMission>) {
         val array = JSONArray()
         missions.take(MAX_MISSIONS).forEach { array.put(encode(it)) }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_MISSIONS, array.toString())
-            .apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_MISSIONS, null)
+        if (!raw.isNullOrBlank() && runCatching { JSONArray(raw) }.isFailure && !prefs.contains(KEY_CORRUPT_BACKUP)) {
+            prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
+        }
+        prefs.edit().putString(KEY_MISSIONS, array.toString()).apply()
     }
 
     private fun encode(stored: StoredMission): JSONObject {
