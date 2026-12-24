@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
@@ -64,6 +66,16 @@ private val Violet = Color(0xFF9B8CFF)
 private val Cyan = Color(0xFF55D6D0)
 private val Green = Color(0xFF5CDBA5)
 
+private val AgentModelRouteSaver = listSaver<AgentModelRoute, String>(
+    save = { listOf(it.providerId, it.model) },
+    restore = { values ->
+        AgentModelRoute(
+            providerId = values.getOrElse(0) { "custom" },
+            model = values.getOrElse(1) { "" }
+        )
+    }
+)
+
 class MainActivity : ComponentActivity() {
     private lateinit var swarmViewModel: SwarmViewModel
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,6 +101,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
     var selected by rememberSaveable { mutableStateOf(Tab.Home) }
     var prompt by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
+    val saveableStateHolder = rememberSaveableStateHolder()
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -127,57 +140,25 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
             }
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
-                // Keep every tab in the composition. Inactive tabs are measured at zero size,
-                // so their remember/scroll/form state survives navigation without receiving taps.
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Home) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) {
-                    HomeScreen(
-                        padding = padding,
-                        prompt = prompt,
-                        onPromptChange = { prompt = it },
-                        viewModel = swarmViewModel,
-                        onRun = { if (prompt.isNotBlank()) { focusManager.clearFocus(); selected = Tab.Swarm } },
-                        onSettingsClick = { focusManager.clearFocus(); selected = Tab.Settings }
-                    )
+                saveableStateHolder.SaveableStateProvider(selected.name) {
+                    when (selected) {
+                        Tab.Home -> HomeScreen(
+                            padding = padding,
+                            prompt = prompt,
+                            onPromptChange = { prompt = it },
+                            viewModel = swarmViewModel,
+                            onRun = { if (prompt.isNotBlank()) { focusManager.clearFocus(); selected = Tab.Swarm } },
+                            onSettingsClick = { focusManager.clearFocus(); selected = Tab.Settings }
+                        )
+                        Tab.Chat -> ChatScreen(padding, swarmViewModel)
+                        Tab.Room -> AgentRoomScreen(padding, swarmViewModel)
+                        Tab.Settings -> ApiSettingsScreen(padding, swarmViewModel)
+                        Tab.Access -> PermissionCenterScreen(padding)
+                        Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
+                        Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
+                        Tab.Workspace -> WorkspaceScreen(padding)
+                    }
                 }
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Chat) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) { ChatScreen(padding, swarmViewModel) }
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Room) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) { AgentRoomScreen(padding, swarmViewModel) }
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Settings) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) { ApiSettingsScreen(padding) }
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Access) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) { PermissionCenterScreen(padding) }
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Swarm) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) { SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel) }
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Terminal) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) { SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal) }
-                Box(
-                    Modifier.then(
-                        if (selected == Tab.Workspace) Modifier.fillMaxSize() else Modifier.size(0.dp)
-                    )
-                ) { WorkspaceScreen(padding) }
             }
         }
     }
