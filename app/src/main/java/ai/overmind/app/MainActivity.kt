@@ -4,10 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
@@ -42,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -120,15 +125,31 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     tonalElevation = 0.dp
                 ) {
                     Tab.entries.forEach { tab ->
+                        val isSelected = selected == tab
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.16f else 1f,
+                            animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
+                            label = "nav-${tab.name}"
+                        )
                         NavigationBarItem(
-                            selected = selected == tab,
+                            selected = isSelected,
                             onClick = { focusManager.clearFocus(); selected = tab },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label, fontSize = 10.sp) },
+                            icon = {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = tab.label,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                        rotationZ = if (isSelected) -4f else 0f
+                                    }
+                                )
+                            },
+                            label = { Text(tab.label, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Violet,
                                 selectedTextColor = Violet,
-                                indicatorColor = Color(0xFF292544),
+                                indicatorColor = Color(0xFF302B58),
                                 unselectedIconColor = Muted,
                                 unselectedTextColor = Muted
                             )
@@ -138,27 +159,93 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
             }
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
-                saveableStateHolder.SaveableStateProvider(selected.name) {
-                    when (selected) {
-                        Tab.Home -> HomeScreen(
-                            padding = padding,
-                            prompt = prompt,
-                            onPromptChange = { prompt = it },
-                            viewModel = swarmViewModel,
-                            onRun = { if (prompt.isNotBlank()) { focusManager.clearFocus(); selected = Tab.Swarm } },
-                            onSettingsClick = { focusManager.clearFocus(); selected = Tab.Settings }
-                        )
-                        Tab.Chat -> ChatScreen(padding, swarmViewModel)
-                        Tab.Room -> AgentRoomScreen(padding, swarmViewModel)
-                        Tab.Settings -> ApiSettingsScreen(padding, swarmViewModel)
-                        Tab.Access -> PermissionCenterScreen(padding)
-                        Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
-                        Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
-                        Tab.Workspace -> WorkspaceScreen(padding)
+                CinematicBackdrop()
+                AnimatedContent(
+                    targetState = selected,
+                    transitionSpec = {
+                        (fadeIn(tween(300)) + scaleIn(initialScale = 0.985f, animationSpec = tween(300))) togetherWith
+                            (fadeOut(tween(150)) + scaleOut(targetScale = 0.992f, animationSpec = tween(150)))
+                    },
+                    label = "cinematic-screen-transition"
+                ) { activeTab ->
+                    saveableStateHolder.SaveableStateProvider(activeTab.name) {
+                        when (activeTab) {
+                            Tab.Home -> HomeScreen(
+                                padding = padding,
+                                prompt = prompt,
+                                onPromptChange = { prompt = it },
+                                viewModel = swarmViewModel,
+                                onRun = { if (prompt.isNotBlank()) { focusManager.clearFocus(); selected = Tab.Swarm } },
+                                onSettingsClick = { focusManager.clearFocus(); selected = Tab.Settings }
+                            )
+                            Tab.Chat -> ChatScreen(padding, swarmViewModel)
+                            Tab.Room -> AgentRoomScreen(padding, swarmViewModel)
+                            Tab.Settings -> ApiSettingsScreen(padding, swarmViewModel)
+                            Tab.Access -> PermissionCenterScreen(padding)
+                            Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
+                            Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
+                            Tab.Workspace -> WorkspaceScreen(padding)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CinematicBackdrop() {
+    val transition = rememberInfiniteTransition(label = "overmind-atmosphere")
+    val drift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Reverse),
+        label = "atmosphere-drift"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.22f,
+        targetValue = 0.42f,
+        animationSpec = infiniteRepeatable(tween(5200), RepeatMode.Reverse),
+        label = "atmosphere-pulse"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFF090D18), Color(0xFF0B1221), Color(0xFF080D18))
+            )
+        )
+        val center = Offset(size.width * (0.78f - drift * 0.12f), size.height * 0.12f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Violet.copy(alpha = pulse * 0.34f), Color.Transparent),
+                center = center,
+                radius = size.minDimension * 0.78f
+            ),
+            radius = size.minDimension * 0.78f,
+            center = center
+        )
+        val lower = Offset(size.width * (0.08f + drift * 0.10f), size.height * 0.84f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Cyan.copy(alpha = pulse * 0.20f), Color.Transparent),
+                center = lower,
+                radius = size.minDimension * 0.62f
+            ),
+            radius = size.minDimension * 0.62f,
+            center = lower
+        )
+        drawCircle(
+            color = Violet.copy(alpha = 0.07f),
+            radius = size.minDimension * 0.39f,
+            center = Offset(size.width * 0.92f, size.height * 0.43f),
+            style = Stroke(width = 1.dp.toPx())
+        )
+        drawCircle(
+            color = Cyan.copy(alpha = 0.045f),
+            radius = size.minDimension * 0.48f,
+            center = Offset(size.width * 0.92f, size.height * 0.43f),
+            style = Stroke(width = 1.dp.toPx())
+        )
     }
 }
 
@@ -657,13 +744,27 @@ private fun BouncyButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
+        targetValue = if (pressed) 0.955f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 460f),
         label = "buttonBounce"
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (pressed) 0.10f else if (enabled) 0.24f else 0.04f,
+        animationSpec = tween(220),
+        label = "buttonGlow"
     )
     Button(
         onClick = onClick,
-        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationY = if (pressed) 1.5.dp.toPx() else 0f
+                shadowElevation = if (enabled) 12.dp.toPx() else 0f
+                this.shape = shape
+                clip = true
+            }
+            .border(1.dp, Color.White.copy(alpha = glow), shape),
         enabled = enabled,
         interactionSource = interactionSource,
         contentPadding = contentPadding,
