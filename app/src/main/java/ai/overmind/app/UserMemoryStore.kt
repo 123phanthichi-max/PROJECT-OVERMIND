@@ -57,7 +57,15 @@ object UserMemoryStore {
 
     @Synchronized
     fun clear(context: Context) {
-        file(context).delete()
+        listOf(
+            file(context),
+            File(context.filesDir, FILE_NAME + ".bak"),
+            File(context.filesDir, FILE_NAME + ".tmp")
+        ).forEach { target ->
+            if (target.exists() && !target.delete()) {
+                error("Không thể xóa hoàn toàn dữ liệu bộ nhớ cục bộ.")
+            }
+        }
     }
 
     fun promptContext(context: Context): String {
