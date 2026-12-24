@@ -32,6 +32,14 @@ object AgentToolRegistry {
             "workspace.search" to """{"name":"workspace.search","description":"Search text in workspace files","arguments":{"query":"keyword"}}""",
             "workspace.write" to """{"name":"workspace.write","description":"Create a new text or Markdown file. Existing files cannot be overwritten.","arguments":{"filename":"deliverable.md","content":"file contents"}}""",
             "workspace.append" to """{"name":"workspace.append","description":"Append text to an existing workspace file without replacing its current content","arguments":{"filename":"deliverable.md","content":"additional notes"}}""",
+            "workspace.info" to """{"name":"workspace.info","description":"Get Workspace file count and total bytes","arguments":{}}""",
+            "workspace.copy" to """{"name":"workspace.copy","description":"Copy a workspace file to a new filename without overwriting","arguments":{"source":"input.md","destination":"copy.md"}}""",
+            "workspace.rename" to """{"name":"workspace.rename","description":"Rename a workspace file without overwriting an existing file","arguments":{"source":"old.md","destination":"new.md"}}""",
+            "workspace.delete" to """{"name":"workspace.delete","description":"Permanently delete one workspace file; requires explicit permission","arguments":{"filename":"obsolete.md"}}""",
+            "workspace.replace" to """{"name":"workspace.replace","description":"Replace exact text in a workspace file","arguments":{"filename":"notes.md","find":"old text","replace":"new text"}}""",
+            "workspace.insert_line" to """{"name":"workspace.insert_line","description":"Insert a line at a one-based line number in a workspace file","arguments":{"filename":"notes.md","line":2,"content":"new line"}}""",
+            "workspace.remove_line" to """{"name":"workspace.remove_line","description":"Remove a one-based line from a workspace file","arguments":{"filename":"notes.md","line":2}}""",
+            "workspace.stats" to """{"name":"workspace.stats","description":"Get line, word, character and byte counts for a workspace file","arguments":{"filename":"notes.md"}}""",
             "commander.plan.create" to """{"name":"commander.plan.create","description":"Save a structured mission plan in the private workspace","arguments":{"title":"Plan title","objective":"Desired outcome","steps":"1. Step one\\n2. Step two","acceptance":"Acceptance criteria"}}""",
             "commander.checklist.create" to """{"name":"commander.checklist.create","description":"Create an actionable mission checklist","arguments":{"title":"Checklist title","items":"Item one\\nItem two"}}""",
             "commander.risk.create" to """{"name":"commander.risk.create","description":"Record risks, impact and mitigation in a risk register","arguments":{"title":"Risk register","risks":"Risk: ...\\nImpact: ...\\nMitigation: ..."}}""",
@@ -42,6 +50,7 @@ object AgentToolRegistry {
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
                 (name !in setOf("workspace.write", "workspace.append") || role == "builder") &&
+                (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats") || role == "builder") &&
                 (name !in setOf("web.search", "web.open") || role == "researcher") &&
                 (name !in setOf("commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create") || role == "commander")
         }
@@ -70,6 +79,14 @@ object AgentToolRegistry {
             if ("workspace.append" in enabledNames) {
                 add("""Ví dụ bổ sung tệp: $MARKER{"name":"workspace.append","arguments":{"filename":"deliverable.md","content":"Ghi chú"}}""")
             }
+            if ("workspace.info" in enabledNames) add("""Ví dụ thông tin Workspace: $MARKER{"name":"workspace.info","arguments":{}}""")
+            if ("workspace.copy" in enabledNames) add("""Ví dụ sao chép: $MARKER{"name":"workspace.copy","arguments":{"source":"input.md","destination":"copy.md"}}""")
+            if ("workspace.rename" in enabledNames) add("""Ví dụ đổi tên: $MARKER{"name":"workspace.rename","arguments":{"source":"old.md","destination":"new.md"}}""")
+            if ("workspace.delete" in enabledNames) add("""Ví dụ xóa tệp (chỉ khi được cấp quyền): $MARKER{"name":"workspace.delete","arguments":{"filename":"obsolete.md"}}""")
+            if ("workspace.replace" in enabledNames) add("""Ví dụ thay thế chính xác: $MARKER{"name":"workspace.replace","arguments":{"filename":"notes.md","find":"old text","replace":"new text"}}""")
+            if ("workspace.insert_line" in enabledNames) add("""Ví dụ chèn dòng: $MARKER{"name":"workspace.insert_line","arguments":{"filename":"notes.md","line":2,"content":"new line"}}""")
+            if ("workspace.remove_line" in enabledNames) add("""Ví dụ xóa dòng: $MARKER{"name":"workspace.remove_line","arguments":{"filename":"notes.md","line":2}}""")
+            if ("workspace.stats" in enabledNames) add("""Ví dụ thống kê tệp: $MARKER{"name":"workspace.stats","arguments":{"filename":"notes.md"}}""")
             if ("commander.plan.create" in enabledNames) add("""Ví dụ lập kế hoạch: $MARKER{"name":"commander.plan.create","arguments":{"title":"Kế hoạch","objective":"Mục tiêu","steps":"Bước 1\\nBước 2","acceptance":"Tiêu chí nghiệm thu"}}""")
             if ("commander.checklist.create" in enabledNames) add("""Ví dụ checklist: $MARKER{"name":"commander.checklist.create","arguments":{"title":"Checklist","items":"Việc 1\\nViệc 2"}}""")
             if ("commander.risk.create" in enabledNames) add("""Ví dụ sổ rủi ro: $MARKER{"name":"commander.risk.create","arguments":{"title":"Rủi ro","risks":"Rủi ro: ...; Tác động: ...; Giảm thiểu: ..."}}""")
@@ -132,6 +149,7 @@ object AgentToolRegistry {
             val roleAllowed = when (name) {
                 "workspace.list", "workspace.read", "workspace.search" -> true
                 "workspace.write", "workspace.append" -> role == "builder"
+                "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats" -> role == "builder"
                 "web.search", "web.open" -> role == "researcher"
                 "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
                 else -> false
@@ -148,6 +166,14 @@ object AgentToolRegistry {
                 "workspace.search" -> searchFiles(context, args.optString("query"))
                 "workspace.write" -> writeFile(context, args.optString("filename"), args.optString("content"))
                 "workspace.append" -> appendFile(context, args.optString("filename"), args.optString("content"))
+                "workspace.info" -> workspaceInfo(context)
+                "workspace.copy" -> copyFile(context, args.optString("source"), args.optString("destination"))
+                "workspace.rename" -> renameFile(context, args.optString("source"), args.optString("destination"))
+                "workspace.delete" -> deleteFile(context, args.optString("filename"))
+                "workspace.replace" -> replaceText(context, args.optString("filename"), args.optString("find"), args.optString("replace"))
+                "workspace.insert_line" -> insertLine(context, args.optString("filename"), args.optInt("line"), args.optString("content"))
+                "workspace.remove_line" -> removeLine(context, args.optString("filename"), args.optInt("line"))
+                "workspace.stats" -> fileStats(context, args.optString("filename"))
                 "commander.plan.create" -> createPlan(context, args)
                 "commander.checklist.create" -> createChecklist(context, args)
                 "commander.risk.create" -> createRiskRegister(context, args)
@@ -238,6 +264,96 @@ object AgentToolRegistry {
         val nextAction = requiredArgument(args, "next_action", 2000)
         return createCommanderArtifact(context, "handoff", "Bàn giao cho $recipient",
             "## Người nhận\n$recipient\n\n## Bối cảnh và kết quả\n$summary\n\n## Hành động tiếp theo\n$nextAction")
+    }
+
+    private fun readBoundedFile(context: Context, filename: String): Pair<File, String> {
+        val file = resolve(context, filename)
+        require(file.isFile) { "Không tìm thấy tệp $filename." }
+        require(file.length() <= MAX_FILE_BYTES) { "Tệp vượt giới hạn 64 KB." }
+        return file to file.readText(Charsets.UTF_8)
+    }
+
+    private fun workspaceInfo(context: Context): AgentToolResult {
+        val files = workspace(context).listFiles()?.filter { it.isFile && !it.name.startsWith(".") }.orEmpty()
+        return AgentToolResult("workspace.info", true, "Số tệp: ${files.size}/$MAX_FILES; tổng dung lượng: ${files.sumOf { it.length() }} bytes; giới hạn mỗi tệp: $MAX_FILE_BYTES bytes.")
+    }
+
+    @Synchronized
+    private fun copyFile(context: Context, source: String, destination: String): AgentToolResult {
+        val (sourceFile, content) = readBoundedFile(context, source)
+        val target = resolve(context, destination)
+        require(!target.exists()) { "Tệp đích đã tồn tại; không ghi đè." }
+        return writeFile(context, destination, content).let { AgentToolResult("workspace.copy", it.success, "Đã sao chép ${sourceFile.name} thành $destination. ${it.summary}") }
+    }
+
+    @Synchronized
+    private fun renameFile(context: Context, source: String, destination: String): AgentToolResult {
+        val from = resolve(context, source)
+        val to = resolve(context, destination)
+        require(from.isFile) { "Không tìm thấy tệp nguồn." }
+        require(!to.exists()) { "Tệp đích đã tồn tại; không ghi đè." }
+        require(from.renameTo(to)) { "Không thể đổi tên tệp." }
+        return AgentToolResult("workspace.rename", true, "Đã đổi tên $source thành $destination.")
+    }
+
+    @Synchronized
+    private fun deleteFile(context: Context, filename: String): AgentToolResult {
+        val file = resolve(context, filename)
+        require(file.isFile) { "Không tìm thấy tệp cần xóa." }
+        require(file.delete()) { "Không thể xóa tệp." }
+        return AgentToolResult("workspace.delete", true, "Đã xóa $filename khỏi Workspace.")
+    }
+
+    @Synchronized
+    private fun replaceText(context: Context, filename: String, find: String, replacement: String): AgentToolResult {
+        val (file, content) = readBoundedFile(context, filename)
+        require(find.isNotEmpty()) { "Chuỗi cần tìm không được để trống." }
+        require(content.contains(find)) { "Không tìm thấy chuỗi cần thay thế." }
+        val updated = content.replace(find, replacement)
+        require(updated.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Nội dung sau chỉnh sửa vượt giới hạn 64 KB." }
+        atomicWrite(file, updated.toByteArray(Charsets.UTF_8), replaceExisting = true)
+        return AgentToolResult("workspace.replace", true, "Đã thay ${content.countOccurrences(find)} vị trí trong $filename.")
+    }
+
+    @Synchronized
+    private fun insertLine(context: Context, filename: String, line: Int, content: String): AgentToolResult {
+        val (file, text) = readBoundedFile(context, filename)
+        val lines = text.split("\n").toMutableList()
+        require(line in 1..(lines.size + 1)) { "Vị trí chèn phải từ 1 đến ${lines.size + 1}." }
+        require(content.isNotBlank()) { "Nội dung dòng không được để trống." }
+        lines.add(line - 1, content)
+        val updated = lines.joinToString("\n")
+        require(updated.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Tệp sau chỉnh sửa vượt giới hạn." }
+        atomicWrite(file, updated.toByteArray(Charsets.UTF_8), replaceExisting = true)
+        return AgentToolResult("workspace.insert_line", true, "Đã chèn dòng $line vào $filename.")
+    }
+
+    @Synchronized
+    private fun removeLine(context: Context, filename: String, line: Int): AgentToolResult {
+        val (file, text) = readBoundedFile(context, filename)
+        val lines = text.split("\n").toMutableList()
+        require(line in 1..lines.size) { "Số dòng phải từ 1 đến ${lines.size}." }
+        lines.removeAt(line - 1)
+        val updated = lines.joinToString("\n")
+        atomicWrite(file, updated.toByteArray(Charsets.UTF_8), replaceExisting = true)
+        return AgentToolResult("workspace.remove_line", true, "Đã xóa dòng $line khỏi $filename.")
+    }
+
+    private fun fileStats(context: Context, filename: String): AgentToolResult {
+        val (file, content) = readBoundedFile(context, filename)
+        val words = Regex("\\S+").findAll(content).count()
+        return AgentToolResult("workspace.stats", true, "Tệp: $filename; bytes: ${file.length()}; ký tự: ${content.length}; từ: $words; dòng: ${content.count { it == '\\n' } + 1}.")
+    }
+
+    private fun String.countOccurrences(needle: String): Int {
+        var count = 0
+        var index = 0
+        while (true) {
+            index = indexOf(needle, index)
+            if (index < 0) return count
+            count++
+            index += needle.length
+        }
     }
 
     private fun workspace(context: Context): File {
