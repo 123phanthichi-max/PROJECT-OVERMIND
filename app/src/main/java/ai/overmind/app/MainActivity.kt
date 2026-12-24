@@ -1822,7 +1822,12 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
         ChatComposer(
             value = viewModel.chatDraft,
             onValueChange = { viewModel.chatDraft = it },
-            onSend = { viewModel.sendUserChatMessage() }
+            onSend = { viewModel.sendUserChatMessage() },
+            agents = viewModel.agentVault.toList(),
+            factoryBusy = viewModel.agentFactoryBusy,
+            factoryStatus = viewModel.agentFactoryStatus,
+            onPickAgent = viewModel::insertAgentMention,
+            onCreateAgent = viewModel::createAgentFromTask
         )
     }
 }
@@ -2126,9 +2131,17 @@ private fun TypingIndicator(isMissionRunning: Boolean) {
 private fun ChatComposer(
     value: String,
     onValueChange: (String) -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    agents: List<AgentDefinition>,
+    factoryBusy: Boolean,
+    factoryStatus: String,
+    onPickAgent: (AgentDefinition) -> Unit,
+    onCreateAgent: (String) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    var agentMenuExpanded by remember { mutableStateOf(false) }
+    var createAgentDialog by remember { mutableStateOf(false) }
+    var agentTaskDraft by remember { mutableStateOf("") }
     val sendInteractionSource = remember { MutableInteractionSource() }
     val sendPressed by sendInteractionSource.collectIsPressedAsState()
     val sendScale by animateFloatAsState(
@@ -2184,14 +2197,48 @@ private fun ChatComposer(
                     modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(color = Color(0xFF222D42), shape = CircleShape) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Box {
+                        OutlinedButton(
+                            onClick = { agentMenuExpanded = true },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
                         ) {
-                            Icon(Icons.Rounded.Psychology, null, tint = Violet, modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("CHAT MODEL ROUTE", color = Color(0xFFC7C1FF), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            Text("@", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                            Spacer(Modifier.width(4.dp))
+                            Text("AGENTS · ${agents.size}", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                        DropdownMenu(expanded = agentMenuExpanded, onDismissRequest = { agentMenuExpanded = false }) {
+                            if (agents.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Chưa có agent được lưu") },
+                                    onClick = { agentMenuExpanded = false }
+                                )
+                            }
+                            agents.forEach { agent ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(agent.name, fontWeight = FontWeight.SemiBold)
+                                            Text(agent.description, fontSize = 10.sp, color = Muted, maxLines = 2)
+                                        }
+                                    },
+                                    onClick = {
+                                        onPickAgent(agent)
+                                        agentMenuExpanded = false
+                                    }
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(if (factoryBusy) "Đang tạo chuyên gia..." else "＋ Tạo agent mới · 50 CR") },
+                                enabled = !factoryBusy,
+                                onClick = {
+                                    agentMenuExpanded = false
+                                    agentTaskDraft = ""
+                                    createAgentDialog = true
+                                }
+                            )
                         }
                     }
                     Spacer(Modifier.weight(1f))
@@ -2212,12 +2259,53 @@ private fun ChatComposer(
                 }
             }
         }
+        if (factoryStatus.isNotBlank()) {
+            Text(
+                factoryStatus,
+                color = if (factoryStatus.startsWith("Đã tạo")) Green else Muted,
+                fontSize = 9.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
+        }
         Text(
             "Overmind có thể mắc lỗi. Kiểm tra thông tin quan trọng.",
             color = Color(0xFF59677F),
             fontSize = 9.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+
+    if (createAgentDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!factoryBusy) createAgentDialog = false },
+            title = { Text("Tạo chuyên gia AI") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Mô tả công việc hoặc chuyên môn cần có. Factory sẽ thiết kế hồ sơ agent và lưu vào Agent Vault.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = agentTaskDraft,
+                        onValueChange = { agentTaskDraft = it.take(6000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 5,
+                        placeholder = { Text("Ví dụ: chuyên gia kiểm tra kiến trúc Android và Kotlin...") }
+                    )
+                    Text("Chi phí: 50 CR khi lưu thành công. Agent mới chỉ có quyền hội thoại, không có quyền công cụ.", color = Cyan, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCreateAgent(agentTaskDraft)
+                        createAgentDialog = false
+                    },
+                    enabled = agentTaskDraft.isNotBlank() && !factoryBusy
+                ) { Text("Tạo agent") }
+            },
+            dismissButton = {
+                TextButton(onClick = { createAgentDialog = false }, enabled = !factoryBusy) { Text("Hủy") }
+            }
         )
     }
 }
