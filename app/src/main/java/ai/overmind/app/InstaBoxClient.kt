@@ -6,15 +6,23 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okio.BufferedSink
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Paths
 import java.security.KeyStore
@@ -167,6 +175,86 @@ internal object InstaBoxClient {
         return argv
     }
 
+    internal fun normalizeWorkspaceFilePath(raw: String): String {
+        require(raw.isNotBlank() && raw.length <= 1024 && !raw.contains('\u0000')) { "Đường dẫn tệp không hợp lệ." }
+        val requested = if (raw.startsWith("/")) raw else "$WORKSPACE_ROOT/$raw"
+        val normalized = Paths.get(requested).normalize().toString()
+        require(normalized.startsWith("$WORKSPACE_ROOT/") && normalized != WORKSPACE_ROOT) {
+            "Tệp truyền chỉ được nằm trong $WORKSPACE_ROOT."
+        }
+        return normalized
+    }
+
+    internal data class BinaryWriteReceipt(val path: String, val sizeBytes: Long, val sha256: String)
+
+    /** Stream one segment to the official InstaBox binary file route and verify its receipt. */
+    suspend fun uploadBinarySegment(
+        context: Context, source: File, offset: Long, length: Long,
+        remoteRelativePath: String, expectedSha256: String
+    ): BinaryWriteReceipt = withContext(Dispatchers.IO) {
+        require(source.isFile && source.canRead()) { "Không đọc được file nguồn." }
+        require(offset >= 0L && length > 0L && offset <= source.length() - length) { "Khoảng byte chunk nằm ngoài file nguồn." }
+        require(length <= 5L * 1024L * 1024L * 1024L) { "Chunk vượt giới hạn 5 GiB của InstaBox." }
+        require(expectedSha256.matches(Regex("^[a-fA-F0-9]{64}$"))) { "SHA-256 chunk không hợp lệ." }
+        val remotePath = normalizeWorkspaceFilePath(remoteRelativePath)
+        val localSha = sha256Segment(source, offset, length)
+        require(localSha.equals(expectedSha256, ignoreCase = true)) { "Chunk nguồn đã thay đổi, không khớp manifest." }
+        val apiKey = InstaBoxConfigStore.loadApiKey(context) ?: error("Chưa lưu InstaBox API key trong API Settings.")
+        val job = currentCoroutineContext()[Job]
+        val body = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = length
+            override fun writeTo(sink: BufferedSink) {
+                FileInputStream(source).use { input ->
+                    input.channel.position(offset)
+                    val buffer = ByteArray(256 * 1024)
+                    var remaining = length
+                    while (remaining > 0L) {
+                        if (job?.isActive == false) throw IOException("Đã hủy truyền chunk.")
+                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        if (count < 0) throw IOException("File nguồn bị cắt giữa lúc truyền.")
+                        sink.write(buffer, 0, count)
+                        remaining -= count.toLong()
+                    }
+                }
+            }
+        }
+        val url = (API_BASE + "/v1/machines/${machineId(context)}/files").toHttpUrl()
+            .newBuilder().addQueryParameter("path", remotePath).build()
+        val request = Request.Builder().url(url).header("X-API-Key", apiKey)
+            .header("Accept", "application/json").put(body).build()
+        val client = http.newBuilder().callTimeout(600, TimeUnit.SECONDS).build()
+        client.newCall(request).execute().use { response ->
+            val raw = readLimited(response.body?.byteStream(), MAX_API_RESPONSE_BYTES)
+            if (!response.isSuccessful) {
+                val detail = runCatching { JSONObject(raw).optString("message").ifBlank { JSONObject(raw).optString("error") } }.getOrDefault("")
+                error("InstaBox HTTP ${response.code}: ${detail.ifBlank { raw.take(400).ifBlank { "upload_failed" } }}")
+            }
+            val json = JSONObject(raw)
+            val size = json.optLong("size", -1L)
+            val sha = json.optString("sha256").lowercase()
+            require(size == length && sha == expectedSha256.lowercase()) {
+                "InstaBox xác nhận chunk không khớp size/SHA-256; chưa thể đánh dấu hoàn tất."
+            }
+            BinaryWriteReceipt(json.optString("path", remotePath), size, sha)
+        }
+    }
+
+    private fun sha256Segment(file: File, offset: Long, length: Long): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            input.channel.position(offset)
+            val buffer = ByteArray(1024 * 1024)
+            var remaining = length
+            while (remaining > 0L) {
+                val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                require(count > 0) { "File nguồn bị cắt khi tính checksum." }
+                digest.update(buffer, 0, count)
+                remaining -= count.toLong()
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
     private fun validateWorkspaceFilePath(raw: String): String {
         require(raw.isNotBlank() && raw.length <= 1024 && !raw.contains('\u0000')) {
             "Đường dẫn tệp không hợp lệ."

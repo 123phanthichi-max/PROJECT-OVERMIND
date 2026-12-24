@@ -63,3 +63,44 @@ class InstaBoxClientTest {
         }
     }
 }
+
+
+class ModelTransferPolicyTest {
+    @Test fun confinesBinaryTransferPathsToWorkspace() {
+        assertEquals(
+            "/data/home/project/.overmind-transfers/id/chunks/000000.bin",
+            InstaBoxClient.normalizeWorkspaceFilePath(".overmind-transfers/id/chunks/000000.bin")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.normalizeWorkspaceFilePath("../../etc/passwd")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.normalizeWorkspaceFilePath("/data/home/.ssh/id_rsa")
+        }
+    }
+
+    @Test fun manifestRequiresContiguousChunksAndValidChecksums() {
+        val id = "12345678-1234-1234-1234-123456789abc"
+        val sha = "a".repeat(64)
+        val good = ModelTransferManifest(
+            id, "model.gguf", 2048, sha, 1024,
+            listOf(
+                ModelTransferChunk(0, 0, 1024, sha, ".overmind-transfers/$id/chunks/000000.bin"),
+                ModelTransferChunk(1, 1024, 1024, sha, ".overmind-transfers/$id/chunks/000001.bin")
+            ), 1L
+        )
+        assertEquals(true, ModelTransferEngine.validateManifest(good))
+        assertEquals(false, ModelTransferEngine.validateManifest(good.copy(chunks = good.chunks.drop(1))))
+        assertEquals(false, ModelTransferEngine.validateManifest(good.copy(wholeSha256 = "bad")))
+    }
+
+    @Test fun manifestRejectsTraversalLikeRemotePath() {
+        val id = "12345678-1234-1234-1234-123456789abc"
+        val sha = "b".repeat(64)
+        val manifest = ModelTransferManifest(
+            id, "model.gguf", 1024, sha, 1024,
+            listOf(ModelTransferChunk(0, 0, 1024, sha, "../../outside.bin")), 1L
+        )
+        assertEquals(false, ModelTransferEngine.validateManifest(manifest))
+    }
+}

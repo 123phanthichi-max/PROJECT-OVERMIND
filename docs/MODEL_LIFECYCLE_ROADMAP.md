@@ -133,3 +133,15 @@ Hugging Face is storage/discovery, not an inference runtime.
 - The user can cancel the unique work; a later enqueue for the same repository/file resumes from the verified partial offset.
 - Work input contains repository/file metadata and the expected checksum, never the Hugging Face bearer token. The worker reads the token from the existing encrypted on-device auth store.
 - This adds background scheduling, not guaranteed uninterrupted execution: Android battery policy, storage pressure, connectivity, and OS scheduling still apply. Large downloads require device testing.
+
+
+## Added: Chunked InstaBox staging transfer engine
+
+- Stores a persistent transfer manifest with source size, whole-file SHA-256, chunk size, per-chunk SHA-256, remote path and acknowledgement state.
+- Splits a source file into logical ranges (default 256 MiB; configurable up to 1 GiB) without making a second full-size copy on the phone.
+- Uses the official InstaBox binary file API, PUT /v1/machines/{id}/files, instead of the text-file helper or terminal Base64 path. Each chunk streams from the source with bounded memory.
+- A chunk is checkpointed only after InstaBox returns the exact byte count and SHA-256 expected by the manifest. Failed or interrupted chunks remain pending and can be retried at the same remote path.
+- On resume, acknowledged chunks are skipped; the source file whole SHA-256 is rechecked before any new chunk is sent.
+- The source model is never deleted automatically. The remote staging copy is not yet uploaded to Hugging Face, and no chunk is deleted from InstaBox.
+- Hugging Face write authorization remains a separate explicit integration. Existing OAuth is read-only; it is not reused for repository writes or silently broadened.
+- Requires device/real-machine testing for response compatibility and large-file throughput. No transfer screen or end-to-end Hugging Face sync is claimed yet.
