@@ -219,7 +219,12 @@ object AgentToolRegistry {
         """.trimIndent()
     }
 
-    suspend fun executeRequested(context: Context, role: String, modelOutput: String): AgentToolResult? {
+    suspend fun executeRequested(
+        context: Context,
+        role: String,
+        modelOutput: String,
+        onProgress: suspend (String) -> Unit = {}
+    ): AgentToolResult? {
         if (role !in validRoles) {
             return AgentToolResult("invalid_role", false, "Vai trò không nằm trong allowlist; mọi công cụ đều bị từ chối.")
         }
@@ -382,7 +387,8 @@ object AgentToolRegistry {
                     val result = InstaBoxClient.browserWatch(
                         context,
                         args.optInt("duration_seconds", 60),
-                        args.optInt("interval_seconds", 15)
+                        args.optInt("interval_seconds", 15),
+                        onProgress
                     )
                     AgentToolResult(name, result.success, result.summary)
                 }
