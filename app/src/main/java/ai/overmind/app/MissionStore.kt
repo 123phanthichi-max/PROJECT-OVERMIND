@@ -25,12 +25,22 @@ object MissionStore {
         val raw = prefs.getString(KEY_MISSIONS, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
-            buildList {
+            var skippedRecord = false
+            val decoded = buildList {
                 for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    decode(item)?.let(::add)
+                    val item = array.optJSONObject(index)
+                    if (item == null) {
+                        skippedRecord = true
+                        continue
+                    }
+                    val mission = decode(item)
+                    if (mission == null) skippedRecord = true else add(mission)
                 }
-            }.sortedByDescending { it.createdAt }
+            }
+            if (skippedRecord && !prefs.contains(KEY_CORRUPT_BACKUP)) {
+                prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
+            }
+            decoded.sortedByDescending { it.createdAt }
         } catch (_: Exception) {
             if (!prefs.contains(KEY_CORRUPT_BACKUP)) {
                 prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
