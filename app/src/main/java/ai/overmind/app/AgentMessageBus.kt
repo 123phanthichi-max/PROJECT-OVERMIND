@@ -32,9 +32,9 @@ data class BoardTask(
 /**
  * On-device message bus and dynamic task board.
  *
- * Messages are an auditable local transcript of agent hand-offs. Tasks are
- * scoped to a mission and stored in private app preferences. This is not a
- * remote multi-device message broker.
+ * Messages are stored in one private app file per mission; tasks are scoped to
+ * missions and stored in private app preferences. This is an auditable local
+ * hand-off log, not a remote multi-device message broker.
  */
 object AgentMessageBus {
     private const val PREFS = "overmind_agent_bus"
