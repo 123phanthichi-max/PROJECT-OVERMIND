@@ -498,6 +498,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = error.message ?: "Nhiệm vụ thất bại."
             } finally {
                 running = false
+                refreshCreditMeter()
             }
         }
     }
@@ -653,6 +654,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } finally {
                 activeTaskRuns = (activeTaskRuns - 1).coerceAtLeast(0)
+                refreshCreditMeter()
                 val remaining = (activeTaskCounts[task.missionId] ?: 1) - 1
                 if (remaining <= 0) activeTaskCounts.remove(task.missionId)
                 else activeTaskCounts[task.missionId] = remaining
