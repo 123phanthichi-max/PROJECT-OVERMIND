@@ -56,6 +56,7 @@ object ApiConfigStore {
     }
 
     fun baseUrlFor(context: Context, providerId: String): String {
+        if (ApiProviders.all.none { it.id == providerId }) return ""
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString("base_url_$providerId", null)
         if (saved != null) return saved
@@ -142,12 +143,15 @@ object AgentRouteStore {
         return roles.flatMap { role ->
             val route = get(context, role)
             val issues = mutableListOf<String>()
+            if (ApiProviders.all.none { it.id == route.providerId }) {
+                issues += "${labels[role]}: nhà cung cấp API không hợp lệ."
+            }
             if (route.model.isBlank()) issues += "${labels[role]}: chưa nhập Model ID."
             if (!ApiKeyVault.hasKey(context, route.providerId)) {
                 issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
             }
-            if (route.providerId == "custom" && !ApiConfigStore.baseUrlFor(context, route.providerId).startsWith("https://")) {
-                issues += "${labels[role]}: Custom endpoint cần HTTPS trong API Settings."
+            if (!isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, route.providerId))) {
+                issues += "${labels[role]}: API Base URL cần là HTTPS hợp lệ trong API Settings."
             }
             issues
         }.distinct()
@@ -213,13 +217,45 @@ object ApiKeyVault {
 }
 
 object ApiCompatibleClient {
+    private fun isValidHttpsBaseUrl(raw: String): Boolean = runCatching {
+        val uri = java.net.URI(raw.trim().trimEnd('/'))
+        uri.scheme.equals("https", true) &&
+            !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+            uri.rawQuery == null && uri.rawFragment == null &&
+            (uri.port == -1 || uri.port in 1..65535)
+    }.getOrDefault(false)
+
+    private fun validatedBaseUrl(raw: String): String {
+        val normalized = raw.trim().trimEnd('/')
+        require(isValidHttpsBaseUrl(normalized)) {
+            "API Base URL phải là HTTPS hợp lệ, không chứa thông tin đăng nhập, query hoặc fragment."
+        }
+        return normalized
+    }
+
+    private fun readLimited(stream: java.io.InputStream?, maxBytes: Int): String {
+        if (stream == null) return ""
+        val output = java.io.ByteArrayOutputStream()
+        stream.use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (total < maxBytes) {
+                val count = input.read(buffer, 0, minOf(buffer.size, maxBytes - total))
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                total += count
+            }
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
     suspend fun testConnection(context: Context): Result<String> = withContext(Dispatchers.IO) {
         try {
             val providerId = ApiConfigStore.providerId(context)
+            require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
             val key = ApiKeyVault.load(context, providerId)
                 ?: error("Chưa lưu API key cho nhà cung cấp này.")
-            val baseUrl = ApiConfigStore.baseUrl(context).trimEnd('/')
-            require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
+            val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrl(context))
             val connection = (URL("$baseUrl/models").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12000
@@ -232,7 +268,7 @@ object ApiCompatibleClient {
                 val code = connection.responseCode
                 if (code in 200..299) Result.success("Kết nối API thành công.")
                 else {
-                    val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val body = readLimited(connection.errorStream, 16 * 1024)
                     val detail = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
                     error(detail?.takeIf { it.isNotBlank() && it != "null" } ?: "Nhà cung cấp trả về HTTP $code.")
                 }
@@ -254,12 +290,11 @@ object ApiCompatibleClient {
         allowMemoryCommands: Boolean = false
     ): String = withContext(Dispatchers.IO) {
         val providerId = route?.providerId ?: ApiConfigStore.providerId(context)
+        require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
         val key = ApiKeyVault.load(context, providerId)
             ?: error("Chưa có API key cho nhà cung cấp $providerId. Hãy thêm khóa trong Cài đặt API.")
-        val provider = ApiProviders.byId(providerId)
-        val baseUrl = ApiConfigStore.baseUrlFor(context, providerId).trimEnd('/')
+        val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrlFor(context, providerId))
         val model = route?.model ?: ApiConfigStore.model(context)
-        require(baseUrl.startsWith("https://")) { "Endpoint phải sử dụng HTTPS." }
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
         val latestUserText = history.lastOrNull { it.first == "user" }?.second.orEmpty()
@@ -301,8 +336,10 @@ object ApiCompatibleClient {
         try {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
-            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val body = readLimited(
+                if (code in 200..299) connection.inputStream else connection.errorStream,
+                1024 * 1024
+            )
             if (code !in 200..299) {
                 val detail = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
                 error(detail?.takeIf { it.isNotBlank() && it != "null" } ?: "API trả về HTTP $code.")
