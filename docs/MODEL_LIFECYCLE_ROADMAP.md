@@ -12,7 +12,8 @@ This document records the implementation boundary for the Model Hub expansion.
 
 ## Not implemented yet
 - Hugging Face write-scope OAuth. Existing app OAuth is read-only; do not silently broaden scopes.
-- Actual InstaBox download/upload worker, resumable remote uploads, or Hugging Face repository mutation.
+- UI wiring for the direct Hugging Face downloader and its progress/cancel controls.
+- InstaBox staging/upload worker, resumable remote uploads, or Hugging Face repository mutation.
 - GGUF conversion. Selecting llama.cpp means selecting a compatible GGUF artifact; conversion must run only on a suitable machine and only where the model licence permits it.
 - Android/remote llama.cpp runtime, model serving, and OpenAI-compatible endpoint registration.
 - UI wiring for benchmark runs, lifecycle management, and transfer progress.
@@ -49,3 +50,13 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Source-format mode only presents recognized weight-file extensions, not README/tokenizer/config metadata.
 - Persists the chosen repository file and any SHA-256 digest exposed by LFS metadata.
 - This is discovery and selection only. A listed LFS digest is metadata, not proof that a downloaded file has been verified. No download or runtime activation is implied.
+
+
+## Added: Resumable Model Download Core
+
+- Downloads a selected Hugging Face file directly to app-private staging storage; InstaBox is not used as permanent model storage.
+- Resumes from an existing partial file only when the server confirms HTTP 206 and the returned Content-Range starts at the exact local offset. If the server returns HTTP 200, the partial is restarted instead of appended.
+- Follows a bounded number of HTTPS redirects and only permits Hugging Face/CDN hostnames. The Hugging Face bearer token is sent only to huggingface.co, never forwarded to the CDN.
+- Requires a valid SHA-256 from repository LFS metadata before download. Checks the expected size when supplied, hashes the completed file, and only then moves it from staging to the completed directory.
+- Interrupted or failed downloads remain in staging. No partial file is marked installed, activated, or eligible for deletion.
+- The core is not yet connected to a Model Hub download button, background WorkManager job, or InstaBox upload workflow. End-to-end network download has not yet been exercised by CI.
