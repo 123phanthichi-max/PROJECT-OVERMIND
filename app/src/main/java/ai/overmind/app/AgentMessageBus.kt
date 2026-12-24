@@ -79,11 +79,22 @@ object AgentMessageBus {
     private fun readMissionMessages(context: Context, missionId: String): List<AgentBusMessage> {
         val file = messageFile(context, missionId)
         if (file.isFile) {
-            return runCatching { readMessages(file.readText(Charsets.UTF_8)) }
-                .getOrElse { error("Không thể đọc Message Bus của mission: ${it.message}") }
+            val raw = file.readText(Charsets.UTF_8)
+            if (runCatching { JSONArray(raw) }.isFailure) {
+                val backup = File(file.parentFile, file.name + ".corrupt.bak")
+                if (!backup.exists()) file.copyTo(backup, overwrite = false)
+                return emptyList()
+            }
+            return readMessages(raw)
         }
-        val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MESSAGES, null)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val legacy = prefs.getString(KEY_MESSAGES, null)
+        if (!legacy.isNullOrBlank() && runCatching { JSONArray(legacy) }.isFailure) {
+            if (!prefs.contains("messages_corrupt_backup")) {
+                prefs.edit().putString("messages_corrupt_backup", legacy).apply()
+            }
+            return emptyList()
+        }
         return readMessages(legacy).filter { it.missionId == missionId }
     }
 
@@ -271,6 +282,11 @@ object AgentMessageBus {
         prefs: android.content.SharedPreferences,
         tasks: List<BoardTask>
     ) {
+        val raw = prefs.getString(KEY_TASKS, null)
+        if (!raw.isNullOrBlank() && runCatching { JSONArray(raw) }.isFailure &&
+            !prefs.contains("tasks_corrupt_backup")) {
+            prefs.edit().putString("tasks_corrupt_backup", raw).apply()
+        }
         prefs.edit().putString(KEY_TASKS, encodeTasks(tasks.takeLast(MAX_TASKS)).toString()).apply()
     }
 
