@@ -57,7 +57,11 @@ class ModelLifecycleTest {
     @Test fun repoIdValidationRejectsTraversalAndMalformedNames() {
         assertTrue(ModelFileCatalog.isValidRepoId("owner/model-name"))
         assertFalse(ModelFileCatalog.isValidRepoId("../model"))
+        assertFalse(ModelFileCatalog.isValidRepoId("owner/.."))
+        assertFalse(ModelFileCatalog.isValidRepoId("./model"))
         assertFalse(ModelFileCatalog.isValidRepoId("owner/model/extra"))
+        assertFalse(ModelFileCatalog.isValidRepoId("owner/ model"))
+        assertFalse(ModelFileCatalog.isValidRepoId(" owner/model"))
     }
 
     @Test fun installConfigKeepsSourceFormatSeparateFromLlamaCpp() {
