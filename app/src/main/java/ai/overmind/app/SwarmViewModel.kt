@@ -83,6 +83,23 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         while (chatMessages.size > 160) chatMessages.removeAt(0)
     }
 
+    private fun nextChatMessageId(): Long {
+        val previous = chatMessages.lastOrNull()?.id ?: 0L
+        return maxOf(System.currentTimeMillis(), previous + 1L)
+    }
+
+    private fun buildChatContext(): List<Pair<String, String>> {
+        var remaining = 80_000
+        val recent = mutableListOf<Pair<String, String>>()
+        for (message in chatMessages.asReversed()) {
+            if (remaining <= 0) break
+            val content = message.text.take(remaining)
+            recent += (if (message.fromUser) "user" else "assistant") to content
+            remaining -= content.length
+        }
+        return recent.asReversed()
+    }
+
     private val chatSystemPrompt = """
         Bạn là OVERMIND, trợ lý trò chuyện trực tiếp với người dùng.
         Đây là phòng chat người dùng, tách biệt hoàn toàn với phòng làm việc nội bộ.
@@ -102,7 +119,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         chatMessages.clear()
         chatMessages.add(
             UserChatMessage(
-                id = System.currentTimeMillis(),
+                id = nextChatMessageId(),
                 text = "Cuộc trò chuyện mới đã sẵn sàng. Bạn muốn bắt đầu từ đâu?",
                 fromUser = false,
                 time = "BÂY GIỜ"
@@ -117,7 +134,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         if (message.isEmpty() || chatBusy) return
         chatMessages.add(
             UserChatMessage(
-                id = System.currentTimeMillis(),
+                id = nextChatMessageId(),
                 text = message,
                 fromUser = true,
                 time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
@@ -135,7 +152,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         if (memoryResponse != null) {
             chatMessages.add(
                 UserChatMessage(
-                    id = System.currentTimeMillis() + 1,
+                    id = nextChatMessageId(),
                     text = memoryResponse,
                     fromUser = false,
                     time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
@@ -148,9 +165,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
 
         chatBusy = true
         val requestGeneration = chatGeneration
-        val history = chatMessages.map { item ->
-            (if (item.fromUser) "user" else "assistant") to item.text
-        }
+        val history = buildChatContext()
 
         chatJob = viewModelScope.launch {
             try {
@@ -163,7 +178,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 if (requestGeneration != chatGeneration) return@launch
                 chatMessages.add(
                     UserChatMessage(
-                        id = System.currentTimeMillis() + 1,
+                        id = nextChatMessageId(),
                         text = answer.take(12000),
                         fromUser = false,
                         time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
@@ -177,7 +192,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 if (requestGeneration != chatGeneration) return@launch
                 chatMessages.add(
                     UserChatMessage(
-                        id = System.currentTimeMillis() + 1,
+                        id = nextChatMessageId(),
                         text = "Không thể gọi API: ${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
                         fromUser = false,
                         time = "CONNECTION ERROR"
