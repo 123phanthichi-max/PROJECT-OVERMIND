@@ -26,6 +26,35 @@ data class UserChatMessage(
     val time: String
 )
 
+private object CreditStore {
+    const val STARTER_CREDITS = 1000
+    private const val PREFS = "overmind_credits"
+    private const val KEY_BALANCE = "balance"
+    private const val KEY_USED = "used"
+
+    @Synchronized
+    fun snapshot(context: Context): Pair<Int, Int> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_BALANCE)) {
+            prefs.edit().putInt(KEY_BALANCE, STARTER_CREDITS).putInt(KEY_USED, 0).apply()
+        }
+        return prefs.getInt(KEY_BALANCE, STARTER_CREDITS) to prefs.getInt(KEY_USED, 0)
+    }
+
+    @Synchronized
+    fun charge(context: Context, amount: Int): Pair<Int, Int> {
+        val safeAmount = amount.coerceAtLeast(0)
+        val (balance, used) = snapshot(context)
+        val nextBalance = (balance - safeAmount).coerceAtLeast(0)
+        val nextUsed = (used + safeAmount).coerceAtMost(Int.MAX_VALUE)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_BALANCE, nextBalance)
+            .putInt(KEY_USED, nextUsed)
+            .apply()
+        return nextBalance to nextUsed
+    }
+}
+
 private object UserChatStore {
     private const val PREFS = "overmind_user_chat"
     private const val KEY_MESSAGES = "messages"
@@ -126,6 +155,23 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 apiTesting = false
             }
         }
+    }
+
+    var creditBalance by mutableStateOf(CreditStore.STARTER_CREDITS)
+        private set
+    var creditsUsed by mutableStateOf(0)
+        private set
+
+    private fun refreshCreditMeter() {
+        val snapshot = CreditStore.snapshot(appContext)
+        creditBalance = snapshot.first
+        creditsUsed = snapshot.second
+    }
+
+    private fun recordCreditUsage(amount: Int) {
+        val snapshot = CreditStore.charge(appContext, amount)
+        creditBalance = snapshot.first
+        creditsUsed = snapshot.second
     }
 
     var chatBusy by mutableStateOf(false)
@@ -249,6 +295,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 AgentMessageBus.ensureTasks(appContext, completedOutcome.missionId, completedOutcome.tasks)
             )
             MissionStore.save(appContext, completedOutcome, completedTaskIds)
+            recordCreditUsage(completedOutcome.tasks.size * 2)
             missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
             missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
             while (missionHistory.size > 30) {
@@ -300,6 +347,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     route = route
                 )
                 if (requestGeneration != chatGeneration) return@launch
+                recordCreditUsage(1)
                 val decision = parseConversationDecision(rawDecision)
                 if (decision == null) {
                     val safeText = if (AgentToolRegistry.hasToolRequest(rawDecision)) {
@@ -361,6 +409,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     private val activeTaskCounts = mutableMapOf<String, Int>()
 
     init {
+        refreshCreditMeter()
         AgentMessageBus.recoverInterruptedTasks(appContext)
         missionHistory.addAll(MissionStore.loadAll(appContext))
         val latestBusMission = AgentMessageBus.latestMission(appContext)
