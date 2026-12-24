@@ -530,7 +530,8 @@ internal object InstaBoxClient {
     suspend fun browserWatch(
         context: Context,
         durationSeconds: Int,
-        intervalSeconds: Int
+        intervalSeconds: Int,
+        onObservation: suspend (String) -> Unit = {}
     ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
         try {
             validateWatchBounds(durationSeconds, intervalSeconds)
@@ -556,7 +557,9 @@ internal object InstaBoxClient {
                     .filter { it.optString("type") == "text" }
                     .joinToString(" ") { it.optString("text") }
                     .take(700)
-                observations.add("T+${(System.currentTimeMillis() - (deadline - durationSeconds * 1000L)) / 1000}s: ${text.ifBlank { "Không có thông tin cửa sổ." }}")
+                val observation = "T+${(System.currentTimeMillis() - (deadline - durationSeconds * 1000L)) / 1000}s: ${text.ifBlank { "Không có thông tin cửa sổ." }}"
+                observations.add(observation)
+                onObservation(observation)
                 if (observations.size >= 12) break
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining > 0) delay(minOf(intervalSeconds * 1000L, remaining))
