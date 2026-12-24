@@ -380,7 +380,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
     val initialProvider = ApiConfigStore.providerId(context)
     var providerId by rememberSaveable { mutableStateOf(initialProvider) }
     var model by rememberSaveable { mutableStateOf(ApiConfigStore.model(context)) }
-    var baseUrl by rememberSaveable { mutableStateOf(if (initialProvider == "custom") ApiConfigStore.customBaseUrl(context) else ApiConfigStore.baseUrl(context)) }
+    var baseUrl by rememberSaveable { mutableStateOf(ApiConfigStore.baseUrlFor(context, initialProvider)) }
     var apiKey by remember { mutableStateOf("") }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var hasSavedKey by rememberSaveable { mutableStateOf(ApiKeyVault.hasKey(context, initialProvider)) }
@@ -430,7 +430,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
                                 onClick = {
                                     providerId = option.id
                                     model = ApiConfigStore.modelFor(context, option.id)
-                                    baseUrl = if (option.id == "custom") ApiConfigStore.customBaseUrl(context) else option.defaultBaseUrl
+                                    baseUrl = ApiConfigStore.baseUrlFor(context, option.id)
                                     apiKey = ""
                                     hasSavedKey = ApiKeyVault.hasKey(context, option.id)
                                     status = ""
@@ -623,7 +623,7 @@ private fun ApiSettingsScreen(padding: PaddingValues) {
             }
         }
         Text(
-            "Bốn vai trò hiện đã chạy tuần tự qua API. Terminal, duyệt web và thao tác tệp sẽ được tích hợp thành công cụ riêng ở giai đoạn tiếp theo.",
+            "Commander điều phối các lượt gọi; Researcher và Builder có thể chạy song song, sau đó Critic phản biện và Builder sửa đổi. Web và Workspace dùng công cụ riêng theo quyền đã cấp. Terminal chưa được triển khai.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
         Spacer(Modifier.height(10.dp))
