@@ -66,13 +66,29 @@ object AgentToolRegistry {
             "commander.risk.create" to """{"name":"commander.risk.create","description":"Record risks, impact and mitigation in a risk register","arguments":{"title":"Risk register","risks":"Risk: ...\\nImpact: ...\\nMitigation: ..."}}""",
             "commander.handoff.create" to """{"name":"commander.handoff.create","description":"Create a structured handoff for another agent","arguments":{"recipient":"Builder","summary":"Context and completed work","next_action":"Next concrete action"}}""",
             "web.search" to """{"name":"web.search","description":"Search public web pages and return titles, snippets and source URLs","arguments":{"query":"research topic"}}""",
-            "web.open" to """{"name":"web.open","description":"Open one public HTTPS source page and extract readable text","arguments":{"url":"https://example.com/article"}}"""
+            "web.open" to """{"name":"web.open","description":"Open one public HTTPS source page and extract readable text","arguments":{"url":"https://example.com/article"}}""",
+            "web.search_news" to """{"name":"web.search_news","description":"Search public web results using the news research scope","arguments":{"query":"research topic"}}""",
+            "web.search_academic" to """{"name":"web.search_academic","description":"Search public web results using the academic research scope","arguments":{"query":"research topic"}}""",
+            "web.search_official" to """{"name":"web.search_official","description":"Search public web results using the official research scope","arguments":{"query":"research topic"}}""",
+            "web.search_github" to """{"name":"web.search_github","description":"Search public web results using the github research scope","arguments":{"query":"research topic"}}""",
+            "web.search_reddit" to """{"name":"web.search_reddit","description":"Search public web results using the reddit research scope","arguments":{"query":"research topic"}}""",
+            "web.search_docs" to """{"name":"web.search_docs","description":"Search public web results using the docs research scope","arguments":{"query":"research topic"}}""",
+            "web.search_tutorials" to """{"name":"web.search_tutorials","description":"Search public web results using the tutorials research scope","arguments":{"query":"research topic"}}""",
+            "web.search_videos" to """{"name":"web.search_videos","description":"Search public web results using the videos research scope","arguments":{"query":"research topic"}}""",
+            "web.search_vietnamese" to """{"name":"web.search_vietnamese","description":"Search public web results using the vietnamese research scope","arguments":{"query":"research topic"}}""",
+            "web.search_english" to """{"name":"web.search_english","description":"Search public web results using the english research scope","arguments":{"query":"research topic"}}""",
+            "web.search_recent" to """{"name":"web.search_recent","description":"Search public web results using the recent research scope","arguments":{"query":"research topic"}}""",
+            "web.search_comparison" to """{"name":"web.search_comparison","description":"Search public web results using the comparison research scope","arguments":{"query":"research topic"}}""",
+            "web.search_reviews" to """{"name":"web.search_reviews","description":"Search public web results using the reviews research scope","arguments":{"query":"research topic"}}""",
+            "web.search_definitions" to """{"name":"web.search_definitions","description":"Search public web results using the definitions research scope","arguments":{"query":"research topic"}}""",
+            "web.search_security" to """{"name":"web.search_security","description":"Search public web results using the security research scope","arguments":{"query":"research topic"}}""",
+            "web.search_opensource" to """{"name":"web.search_opensource","description":"Search public web results using the opensource research scope","arguments":{"query":"research topic"}}""",
         )
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
                 (name !in setOf("workspace.write", "workspace.append") || role == "builder") &&
                 (name !in setOf("workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines") || role == "builder") &&
-                (name !in setOf("web.search", "web.open") || role == "researcher") &&
+                (name !in setOf("web.search", "web.open", "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource") || role == "researcher") &&
                 (name !in setOf("commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create") || role == "commander")
         }
         if (enabled.isEmpty()) {
@@ -139,6 +155,22 @@ object AgentToolRegistry {
             if ("web.open" in enabledNames) {
                 add("""Ví dụ mở nguồn: $MARKER{"name":"web.open","arguments":{"url":"https://example.com"}}""")
             }
+            if ("web.search_news" in enabledNames) add("""Ví dụ tìm news: $MARKER{"name":"web.search_news","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_academic" in enabledNames) add("""Ví dụ tìm academic: $MARKER{"name":"web.search_academic","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_official" in enabledNames) add("""Ví dụ tìm official: $MARKER{"name":"web.search_official","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_github" in enabledNames) add("""Ví dụ tìm github: $MARKER{"name":"web.search_github","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_reddit" in enabledNames) add("""Ví dụ tìm reddit: $MARKER{"name":"web.search_reddit","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_docs" in enabledNames) add("""Ví dụ tìm docs: $MARKER{"name":"web.search_docs","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_tutorials" in enabledNames) add("""Ví dụ tìm tutorials: $MARKER{"name":"web.search_tutorials","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_videos" in enabledNames) add("""Ví dụ tìm videos: $MARKER{"name":"web.search_videos","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_vietnamese" in enabledNames) add("""Ví dụ tìm vietnamese: $MARKER{"name":"web.search_vietnamese","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_english" in enabledNames) add("""Ví dụ tìm english: $MARKER{"name":"web.search_english","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_recent" in enabledNames) add("""Ví dụ tìm recent: $MARKER{"name":"web.search_recent","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_comparison" in enabledNames) add("""Ví dụ tìm comparison: $MARKER{"name":"web.search_comparison","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_reviews" in enabledNames) add("""Ví dụ tìm reviews: $MARKER{"name":"web.search_reviews","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_definitions" in enabledNames) add("""Ví dụ tìm definitions: $MARKER{"name":"web.search_definitions","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_security" in enabledNames) add("""Ví dụ tìm security: $MARKER{"name":"web.search_security","arguments":{"query":"chủ đề nghiên cứu"}}""")
+            if ("web.search_opensource" in enabledNames) add("""Ví dụ tìm opensource: $MARKER{"name":"web.search_opensource","arguments":{"query":"chủ đề nghiên cứu"}}""")
         }
         return """
             CÔNG CỤ OVERMIND ĐƯỢC CẤP CHO VAI TRÒ $role:
@@ -192,7 +224,7 @@ object AgentToolRegistry {
                 "workspace.list", "workspace.read", "workspace.search" -> true
                 "workspace.write", "workspace.append" -> role == "builder"
                 "workspace.info", "workspace.copy", "workspace.rename", "workspace.delete", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines" -> role == "builder"
-                "web.search", "web.open" -> role == "researcher"
+                "web.search", "web.open", "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource" -> role == "researcher"
                 "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
                 else -> false
             }
@@ -243,6 +275,22 @@ object AgentToolRegistry {
                 "commander.handoff.create" -> createHandoff(context, args)
                 "web.search" -> AgentToolResult("web.search", true, WebResearchTool.search(args.optString("query")))
                 "web.open" -> AgentToolResult("web.open", true, WebResearchTool.openPage(args.optString("url")))
+                "web.search_news" -> AgentToolResult("web.search_news", true, WebResearchTool.searchScoped(args.optString("query"), "news"))
+                "web.search_academic" -> AgentToolResult("web.search_academic", true, WebResearchTool.searchScoped(args.optString("query"), "academic"))
+                "web.search_official" -> AgentToolResult("web.search_official", true, WebResearchTool.searchScoped(args.optString("query"), "official"))
+                "web.search_github" -> AgentToolResult("web.search_github", true, WebResearchTool.searchScoped(args.optString("query"), "github"))
+                "web.search_reddit" -> AgentToolResult("web.search_reddit", true, WebResearchTool.searchScoped(args.optString("query"), "reddit"))
+                "web.search_docs" -> AgentToolResult("web.search_docs", true, WebResearchTool.searchScoped(args.optString("query"), "docs"))
+                "web.search_tutorials" -> AgentToolResult("web.search_tutorials", true, WebResearchTool.searchScoped(args.optString("query"), "tutorials"))
+                "web.search_videos" -> AgentToolResult("web.search_videos", true, WebResearchTool.searchScoped(args.optString("query"), "videos"))
+                "web.search_vietnamese" -> AgentToolResult("web.search_vietnamese", true, WebResearchTool.searchScoped(args.optString("query"), "vietnamese"))
+                "web.search_english" -> AgentToolResult("web.search_english", true, WebResearchTool.searchScoped(args.optString("query"), "english"))
+                "web.search_recent" -> AgentToolResult("web.search_recent", true, WebResearchTool.searchScoped(args.optString("query"), "recent"))
+                "web.search_comparison" -> AgentToolResult("web.search_comparison", true, WebResearchTool.searchScoped(args.optString("query"), "comparison"))
+                "web.search_reviews" -> AgentToolResult("web.search_reviews", true, WebResearchTool.searchScoped(args.optString("query"), "reviews"))
+                "web.search_definitions" -> AgentToolResult("web.search_definitions", true, WebResearchTool.searchScoped(args.optString("query"), "definitions"))
+                "web.search_security" -> AgentToolResult("web.search_security", true, WebResearchTool.searchScoped(args.optString("query"), "security"))
+                "web.search_opensource" -> AgentToolResult("web.search_opensource", true, WebResearchTool.searchScoped(args.optString("query"), "opensource"))
                 else -> AgentToolResult(name, false, "Công cụ không tồn tại.")
             }
         } catch (cancelled: CancellationException) {
