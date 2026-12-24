@@ -41,6 +41,7 @@ object AgentMessageBus {
     private const val KEY_MESSAGES = "messages"
     private const val KEY_TASKS = "tasks"
     private const val MAX_MESSAGES_PER_MISSION = 160
+    private const val MAX_MESSAGE_FILE_BYTES = 2 * 1024 * 1024
     private const val MAX_TASKS = 900
     private val roles = setOf("Commander", "Researcher", "Builder", "Critic", "User", "Swarm")
 
@@ -92,6 +93,11 @@ object AgentMessageBus {
     private fun readMissionMessages(context: Context, missionId: String): List<AgentBusMessage> {
         val file = messageFile(context, missionId)
         if (file.isFile) {
+            if (file.length() > MAX_MESSAGE_FILE_BYTES) {
+                val backup = File(file.parentFile, file.name + ".oversize.bak")
+                if (!backup.exists()) runCatching { file.copyTo(backup, overwrite = false) }
+                return emptyList()
+            }
             val raw = file.readText(Charsets.UTF_8)
             if (runCatching { JSONArray(raw) }.isFailure) {
                 val backup = File(file.parentFile, file.name + ".corrupt.bak")
@@ -102,6 +108,12 @@ object AgentMessageBus {
         }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val legacy = prefs.getString(KEY_MESSAGES, null)
+        if (!legacy.isNullOrBlank() && legacy.length > MAX_MESSAGE_FILE_BYTES) {
+            if (!prefs.contains("messages_oversize_backup")) {
+                prefs.edit().putString("messages_oversize_backup", legacy).apply()
+            }
+            return emptyList()
+        }
         if (!legacy.isNullOrBlank() && runCatching { JSONArray(legacy) }.isFailure) {
             if (!prefs.contains("messages_corrupt_backup")) {
                 prefs.edit().putString("messages_corrupt_backup", legacy).apply()
