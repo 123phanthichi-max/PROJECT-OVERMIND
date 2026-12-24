@@ -26,3 +26,14 @@ The Android debug APK is built by the GitHub Actions workflow in .github/workflo
 ## Behavioral identity
 
 `AgentPersonaEngine` injects a distinct operating persona for Commander, Researcher, Builder and Critic. Ordinary chat uses the general OVERMIND Assistant identity instead of asking the user to choose a role. These are behavioral instructions, not claims of model consciousness.
+
+
+## Model Hub and inference routing
+
+- Model Hub discovers Hugging Face repositories, lists compatible weight files, downloads to app-private staging, and verifies size plus SHA-256 before registering a model in Model Library.
+- Model Library records verified local artifacts and supports pinning. It does not automatically delete, convert, or activate a file.
+- Inference Router connects to an OpenAI-compatible server such as a separately launched llama.cpp server. Use an HTTPS endpoint for remote machines; plain HTTP is restricted to `localhost` for a same-device server.
+- Run **Kiểm tra** to query `/models`, then **Benchmark** to send a short smoke request to `/chat/completions`. Only after both succeed can the endpoint be set as the global Custom route.
+- Activating the global route preserves role-specific agent routes. Roles with their own provider/model override continue to use that override.
+- The benchmark reports response latency, estimated output tokens/second and available device RAM. It does not measure reasoning quality or prove that a local model file is loaded.
+- Hugging Face OAuth remains read-only. InstaBox currently provides bounded terminal and text-file operations, not a bulk binary relay. Repository upload, large-file relay and automatic llama.cpp process launch are not claimed as implemented.
