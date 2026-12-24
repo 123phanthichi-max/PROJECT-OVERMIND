@@ -483,6 +483,36 @@ internal object InstaBoxClient {
         }
     }
 
+    private suspend fun validateBrowserWindow(
+        context: Context,
+        pid: Int,
+        windowId: Int
+    ) {
+        require(pid > 0 && windowId > 0) { "Browser window cần pid và window_id hợp lệ." }
+        val script = """
+            import pathlib, subprocess, sys
+            pid, window_id = int(sys.argv[1]), int(sys.argv[2])
+            actual = subprocess.run(
+                ["xdotool", "getwindowpid", str(window_id)],
+                check=True, capture_output=True, text=True
+            ).stdout.strip()
+            process = pathlib.Path("/proc") / str(pid)
+            comm = (process / "comm").read_text(encoding="utf-8").strip().lower()
+            command = (process / "cmdline").read_bytes().decode("utf-8", "replace").replace("\\x00", " ")
+            if actual != str(pid):
+                raise SystemExit("window_pid_mismatch")
+            if not any(name in comm for name in ("chromium", "chrome")):
+                raise SystemExit("Only Chromium windows may be controlled.")
+            if "/data/home/.overmind-browser-profile" not in command:
+                raise SystemExit("Only the isolated OVERMIND Chromium profile may be controlled.")
+            print("BROWSER_WINDOW_OK")
+        """.trimIndent()
+        val result = runInternalPython(context, script, listOf(pid.toString(), windowId.toString()))
+        check(result.success && result.summary.contains("BROWSER_WINDOW_OK")) {
+            result.summary.ifBlank { "Chỉ được điều khiển cửa sổ Chromium thuộc profile cô lập của OVERMIND." }
+        }
+    }
+
     suspend fun browserCall(
         context: Context,
         rawTool: String,
@@ -491,7 +521,9 @@ internal object InstaBoxClient {
         try {
             val tool = validateComputerUseTool(rawTool)
             val args = when (tool) {
-                "run_steps" -> validateRunSteps(rawArguments)
+                "run_steps" -> validateRunSteps(rawArguments).also {
+                    validateBrowserWindow(context, it.optInt("pid"), it.optInt("window_id"))
+                }
                 "list_windows" -> JSONObject()
                 else -> error("Computer-use tool bị chặn.")
             }
