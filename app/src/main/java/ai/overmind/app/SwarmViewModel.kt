@@ -113,7 +113,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendUserChatMessage() {
-        val message = chatDraft.trim()
+        val message = chatDraft.trim().take(12000)
         if (message.isEmpty() || chatBusy) return
         chatMessages.add(
             UserChatMessage(
@@ -145,7 +145,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 chatMessages.add(
                     UserChatMessage(
                         id = System.currentTimeMillis() + 1,
-                        text = answer,
+                        text = answer.take(12000),
                         fromUser = false,
                         time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
                     )
@@ -159,7 +159,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 chatMessages.add(
                     UserChatMessage(
                         id = System.currentTimeMillis() + 1,
-                        text = "Không thể gọi API: \${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
+                        text = "Không thể gọi API: ${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
                         fromUser = false,
                         time = "CONNECTION ERROR"
                     )
