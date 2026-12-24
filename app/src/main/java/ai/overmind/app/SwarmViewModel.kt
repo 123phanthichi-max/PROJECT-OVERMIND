@@ -156,14 +156,19 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val chatSystemPrompt = """
-        Bạn là OVERMIND, trợ lý trò chuyện trực tiếp với người dùng.
-        Đây là phòng chat người dùng, tách biệt hoàn toàn với phòng làm việc nội bộ.
-        Bạn chỉ trả lời, giải thích và giúp người dùng lập yêu cầu.
-        KHÔNG tự gọi Researcher, Builder, Critic hoặc bất kỳ agent nào.
-        KHÔNG tự khởi chạy mission, tạo task, gửi handoff hoặc tuyên bố đã giao việc.
-        Nếu người dùng muốn cả nhóm làm việc, hướng dẫn họ mở Mission Control và khởi chạy mission.
-        Không giả vờ có quyền truy cập Workspace, terminal, repository hoặc log nếu chưa có công cụ thực tế.
-        Trả lời tiếng Việt rõ ràng, hữu ích và trung thực.
+        Bạn là bộ định tuyến hội thoại của PROJECT-OVERMIND.
+        Người dùng chỉ tương tác với một khung chat duy nhất. Bạn là Commander và quyết định:
+        - mode="chat": câu hỏi thông thường, giải thích, trò chuyện, tư vấn hoặc yêu cầu chưa cần đội agent thực thi.
+        - mode="mission": người dùng yêu cầu thực hiện công việc có nhiều bước, nghiên cứu chuyên sâu,
+          tạo/chỉnh sửa sản phẩm, kiểm tra dự án, hoặc sử dụng các agent/công cụ.
+        Khi mode="mission", giữ nguyên yêu cầu người dùng trong trường mission, không tự bịa phạm vi.
+        Khi mode="chat", viết câu trả lời tiếng Việt tự nhiên trong trường reply.
+        Chỉ xuất một JSON object hợp lệ, không Markdown, không code fence:
+        {"mode":"chat","reply":"...","mission":""}
+        hoặc
+        {"mode":"mission","reply":"Tôi đang giao việc cho nhóm...","mission":"..."}
+        Không xuất tool marker. Không tuyên bố đã thực thi; đây chỉ là bước phân loại.
+        Nếu không chắc yêu cầu có cần thực thi hay không, chọn mode="chat".
     """.trimIndent()
 
     fun startNewUserChat() {
@@ -182,6 +187,79 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         )
         chatDraft = ""
         UserChatStore.save(appContext, chatMessages)
+    }
+
+    private fun appendAssistantChatMessage(text: String, label: String = "") {
+        chatMessages.add(
+            UserChatMessage(
+                id = nextChatMessageId(),
+                text = text.take(12000),
+                fromUser = false,
+                time = label.ifBlank { android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString() }
+            )
+        )
+        trimChatHistory()
+        UserChatStore.save(appContext, chatMessages)
+    }
+
+    private fun parseConversationDecision(raw: String): JSONObject? {
+        val cleaned = raw.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val first = cleaned.indexOf('{')
+        val last = cleaned.lastIndexOf('}')
+        if (first < 0 || last <= first) return null
+        return runCatching { JSONObject(cleaned.substring(first, last + 1)) }
+            .getOrNull()
+            ?.takeIf { it.optString("mode") in setOf("chat", "mission") }
+    }
+
+    private suspend fun executeUnifiedMission(missionDraft: String): String {
+        val mission = missionDraft.trim().take(12000)
+        require(mission.isNotBlank()) { "Nhiệm vụ đang trống." }
+        require(!running && activeTaskRuns == 0) {
+            "Nhóm agent đang xử lý một nhiệm vụ khác. Hãy đợi nhiệm vụ hiện tại hoàn tất."
+        }
+        running = true
+        activeMissionName = mission
+        errorMessage = ""
+        outcome = null
+        completedTaskIds = emptySet()
+        stages.clear()
+        busMessages.clear()
+        boardTasks.clear()
+        return try {
+            val completedOutcome = AgentOrchestrator.runMission(
+                context = appContext,
+                mission = mission,
+                onMessage = { message ->
+                    busMessages.add(message)
+                    while (busMessages.size > 160) busMessages.removeAt(0)
+                }
+            ) { update ->
+                val index = stages.indexOfFirst { it.id == update.id }
+                if (index >= 0) stages[index] = update else stages.add(update)
+            }
+            outcome = completedOutcome
+            completedTaskIds = emptySet()
+            boardTasks.clear()
+            boardTasks.addAll(
+                AgentMessageBus.ensureTasks(appContext, completedOutcome.missionId, completedOutcome.tasks)
+            )
+            MissionStore.save(appContext, completedOutcome, completedTaskIds)
+            missionHistory.removeAll { it.outcome.missionId == completedOutcome.missionId }
+            missionHistory.add(0, StoredMission(completedOutcome, emptySet(), System.currentTimeMillis()))
+            while (missionHistory.size > 30) {
+                val expired = missionHistory.removeAt(missionHistory.lastIndex)
+                AgentMessageBus.deleteMission(appContext, expired.outcome.missionId)
+            }
+            val approvedCount = completedOutcome.tasks.count { it.approved }
+            "Đội agent đã hoàn tất lượt xử lý.\n\n${completedOutcome.synthesis}\n\nTask được tạo: ${completedOutcome.tasks.size} (đã duyệt: $approvedCount).\nMã mission: ${completedOutcome.missionId}"
+        } finally {
+            running = false
+        }
     }
 
     fun sendUserChatMessage() {
@@ -205,65 +283,58 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             "Yêu cầu bộ nhớ bị từ chối: ${error.message ?: "nội dung không hợp lệ"}"
         }
         if (memoryResponse != null) {
-            chatMessages.add(
-                UserChatMessage(
-                    id = nextChatMessageId(),
-                    text = memoryResponse,
-                    fromUser = false,
-                    time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
-                )
-            )
-            trimChatHistory()
-            UserChatStore.save(appContext, chatMessages)
+            appendAssistantChatMessage(memoryResponse)
             return
         }
 
         chatBusy = true
         val requestGeneration = chatGeneration
         val history = buildChatContext()
-
         chatJob = viewModelScope.launch {
             try {
-                val answer = ApiCompatibleClient.chat(
+                val route = AgentRouteStore.get(appContext, "commander")
+                val rawDecision = ApiCompatibleClient.chat(
                     context = appContext,
                     history = history,
                     systemPrompt = chatSystemPrompt,
-                    route = AgentRouteStore.get(appContext, "commander")
+                    route = route
                 )
                 if (requestGeneration != chatGeneration) return@launch
-                val displayAnswer = if (AgentToolRegistry.hasToolRequest(answer)) {
-                    val safeText = AgentToolRegistry.removeToolRequestLines(answer)
-                    listOf(
-                        safeText,
-                        "Phòng chat người dùng không có quyền thực thi công cụ hoặc gọi agent khác; mọi yêu cầu công cụ trong câu trả lời này đã bị bỏ qua."
-                    ).filter { it.isNotBlank() }.joinToString("\n\n")
-                } else {
-                    answer
-                }
-                chatMessages.add(
-                    UserChatMessage(
-                        id = nextChatMessageId(),
-                        text = displayAnswer.take(12000),
-                        fromUser = false,
-                        time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
+                val decision = parseConversationDecision(rawDecision)
+                if (decision == null) {
+                    val safeText = if (AgentToolRegistry.hasToolRequest(rawDecision)) {
+                        AgentToolRegistry.removeToolRequestLines(rawDecision)
+                    } else rawDecision
+                    appendAssistantChatMessage(
+                        safeText.ifBlank { "Commander chưa trả về kết quả có cấu trúc. Hãy thử diễn đạt lại yêu cầu." }
                     )
-                )
-                trimChatHistory()
-                UserChatStore.save(appContext, chatMessages)
+                    return@launch
+                }
+
+                when (decision.optString("mode")) {
+                    "chat" -> {
+                        val reply = decision.optString("reply").ifBlank {
+                            "Tôi chưa hiểu rõ yêu cầu. Bạn có thể diễn đạt lại không?"
+                        }
+                        appendAssistantChatMessage(reply)
+                    }
+                    "mission" -> {
+                        val mission = decision.optString("mission").ifBlank { message }
+                        val acknowledgement = decision.optString("reply")
+                            .ifBlank { "Tôi đang điều phối nhóm agent xử lý yêu cầu này." }
+                        appendAssistantChatMessage("$acknowledgement\n\nĐang làm việc trong Agent Room…", "ĐANG ĐIỀU PHỐI")
+                        val result = executeUnifiedMission(mission)
+                        appendAssistantChatMessage(result)
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (requestGeneration != chatGeneration) return@launch
-                chatMessages.add(
-                    UserChatMessage(
-                        id = nextChatMessageId(),
-                        text = "Không thể gọi API: ${error.message ?: "Lỗi không xác định"}. Hãy kiểm tra nhà cung cấp, model, endpoint và API key trong mục API.",
-                        fromUser = false,
-                        time = "CONNECTION ERROR"
-                    )
-                )
-                trimChatHistory()
-                UserChatStore.save(appContext, chatMessages)
+                errorMessage = error.message ?: "Không thể hoàn thành yêu cầu."
+                appendAssistantChatMessage(
+                    "Chưa thể hoàn thành yêu cầu: ${error.message ?: "Lỗi không xác định"}. Không có kết quả thực thi nào được xác nhận."
+                , "EXECUTION ERROR")
             } finally {
                 if (requestGeneration == chatGeneration) {
                     chatBusy = false
