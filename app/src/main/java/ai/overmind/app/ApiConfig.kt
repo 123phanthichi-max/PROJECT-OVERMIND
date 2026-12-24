@@ -153,7 +153,7 @@ object AgentRouteStore {
             if (!ApiKeyVault.hasKey(context, route.providerId)) {
                 issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
             }
-            if (!isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, route.providerId))) {
+            if (!ApiCompatibleClient.isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, route.providerId))) {
                 issues += "${labels[role]}: API Base URL cần là HTTPS hợp lệ trong API Settings."
             }
             issues
@@ -221,7 +221,7 @@ object ApiKeyVault {
 }
 
 object ApiCompatibleClient {
-    private fun isValidHttpsBaseUrl(raw: String): Boolean = runCatching {
+    internal fun isValidHttpsBaseUrl(raw: String): Boolean = runCatching {
         val uri = java.net.URI(raw.trim().trimEnd('/'))
         uri.scheme.equals("https", true) &&
             !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
