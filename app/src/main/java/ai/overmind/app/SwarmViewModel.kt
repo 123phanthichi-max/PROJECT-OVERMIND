@@ -29,11 +29,12 @@ data class UserChatMessage(
 private object UserChatStore {
     private const val PREFS = "overmind_user_chat"
     private const val KEY_MESSAGES = "messages"
+    private const val KEY_CORRUPT_BACKUP = "messages_corrupt_backup"
 
     fun load(context: Context): List<UserChatMessage> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MESSAGES, null) ?: return emptyList()
-        return runCatching {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_MESSAGES, null) ?: return emptyList()
+        return try {
             val array = JSONArray(raw)
             buildList {
                 for (index in 0 until array.length()) {
@@ -49,7 +50,12 @@ private object UserChatStore {
                     )
                 }
             }.takeLast(160)
-        }.getOrDefault(emptyList())
+        } catch (_: Exception) {
+            if (!prefs.contains(KEY_CORRUPT_BACKUP)) {
+                prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
+            }
+            emptyList()
+        }
     }
 
     fun save(context: Context, messages: List<UserChatMessage>) {
@@ -63,8 +69,13 @@ private object UserChatStore {
                     .put("time", message.time)
             )
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_MESSAGES, array.toString()).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_MESSAGES, null)
+        if (!raw.isNullOrBlank() && runCatching { JSONArray(raw) }.isFailure &&
+            !prefs.contains(KEY_CORRUPT_BACKUP)) {
+            prefs.edit().putString(KEY_CORRUPT_BACKUP, raw).apply()
+        }
+        prefs.edit().putString(KEY_MESSAGES, array.toString()).apply()
     }
 }
 
