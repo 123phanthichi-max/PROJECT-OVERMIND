@@ -330,6 +330,8 @@ internal object InstaBoxClient {
             root = pathlib.Path('/data/home/project').resolve()
             query = sys.argv[1].casefold()
             ignored = {'.git', '.venv', 'venv', 'node_modules', '.gradle', '__pycache__', 'build'}
+            sensitive_names = {'.env', '.env.local', '.env.production', 'id_rsa', 'id_ed25519', 'credentials.json'}
+            sensitive_suffixes = {'.pem', '.key', '.p12', '.pfx'}
             results = []
             scanned = 0
             bytes_scanned = 0
@@ -347,6 +349,8 @@ internal object InstaBoxClient {
                     try:
                         if p.is_symlink(): continue
                         rel = p.relative_to(root).as_posix()
+                        if name.lower() in sensitive_names or p.suffix.lower() in sensitive_suffixes:
+                            continue
                         if query in name.casefold():
                             results.append({'path': rel, 'match': 'filename'})
                         size = p.stat().st_size
