@@ -54,8 +54,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 
 private val Ink = Color(0xFF090D18)
 private val Panel = Color(0xFF121A2A)
