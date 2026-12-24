@@ -339,6 +339,10 @@ internal object InstaBoxClient {
                 if depth >= 5: dirs[:] = []
                 dirs[:] = [d for d in dirs if d not in ignored and not d.startswith('.overmind-')]
                 for name in names:
+                    scanned += 1
+                    if scanned > 500:
+                        truncated = True
+                        break
                     p = pathlib.Path(base) / name
                     try:
                         if p.is_symlink(): continue
@@ -350,7 +354,7 @@ internal object InstaBoxClient {
                             continue
                         data = p.read_bytes()
                         bytes_scanned += len(data)
-                        if b'\\x00' in data: continue
+                        if b'\x00' in data: continue
                         text = data.decode('utf-8')
                         for line_no, line in enumerate(text.splitlines(), 1):
                             if query in line.casefold():
@@ -358,8 +362,7 @@ internal object InstaBoxClient {
                                 if len(results) >= 30: break
                     except (OSError, UnicodeError):
                         continue
-                    scanned += 1
-                    if len(results) >= 30 or scanned >= 500 or bytes_scanned >= 8 * 1024 * 1024:
+                    if len(results) >= 30 or bytes_scanned >= 8 * 1024 * 1024:
                         truncated = True
                         break
                 if truncated: break
