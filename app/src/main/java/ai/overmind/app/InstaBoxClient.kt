@@ -250,16 +250,8 @@ internal object InstaBoxClient {
         require(host != "localhost" && !host.endsWith(".localhost") && !host.endsWith(".local")) {
             "Không cho phép truy cập localhost hoặc hostname nội bộ."
         }
-        val ipv4 = host.split(".").mapNotNull { it.toIntOrNull() }
-        if (ipv4.size == 4) {
-            val a = ipv4[0]
-            val b = ipv4[1]
-            val privateOrLocal = a == 0 || a == 10 || a == 127 || a >= 224 ||
-                (a == 169 && b == 254) ||
-                (a == 172 && b in 16..31) ||
-                (a == 192 && b == 168)
-            require(!privateOrLocal) { "Không cho phép truy cập địa chỉ IP riêng, loopback hoặc link-local." }
-        }
+        val isIpv4Literal = Regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}$").matches(host)
+        require(!isIpv4Literal) { "Phiên bản này chỉ cho phép hostname công khai, không nhận IP literal." }
         require(!host.startsWith("[") && !host.contains(":")) {
             "Không cho phép địa chỉ IPv6 trực tiếp trong phiên bản này."
         }
@@ -389,8 +381,8 @@ internal object InstaBoxClient {
             runCatching { JSONObject(line) }.getOrNull()
         }.firstOrNull { it.optInt("id", -1) == 2 }
             ?: error("Computer-use server không trả lời JSON-RPC hợp lệ.")
-        val error = response.optJSONObject("error")
-        if (error != null) error("Computer-use: ${error.optString("message").take(500)}")
+        val errorObject = response.optJSONObject("error")
+        if (errorObject != null) error("Computer-use: ${errorObject.optString("message").take(500)}")
         return response.optJSONObject("result") ?: error("Computer-use không có result.")
     }
 
