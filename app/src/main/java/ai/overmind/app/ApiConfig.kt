@@ -270,7 +270,7 @@ object ApiCompatibleClient {
             }
             try {
                 val code = connection.responseCode
-                if (code in 200..299) Result.success("Kết nối API thành công.")
+                if (code in 200..299) Result.success("Endpoint /models phản hồi thành công. Điều này xác nhận nhà cung cấp có thể truy cập, chưa xác nhận model chat; hãy gửi một tin nhắn thử.")
                 else {
                     val body = readLimited(connection.errorStream, 16 * 1024)
                     val detail = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
