@@ -300,14 +300,7 @@ object ApiCompatibleClient {
         val model = route?.model ?: ApiConfigStore.model(context)
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
-        val effectiveSystemPrompt = buildString {
-            append(AgentIdentityPrompt.compose(context, systemPrompt))
-            if (memoryCommandStatus != null) {
-                append("\n\nTRẠNG THÁI BỘ NHỚ: ")
-                append(memoryCommandStatus)
-                append("\nHãy thông báo ngắn gọn cho người dùng về kết quả này; không tuyên bố đã lưu nếu bị từ chối.")
-            }
-        }
+        val effectiveSystemPrompt = AgentIdentityPrompt.compose(context, systemPrompt)
         val messages = JSONArray()
         if (effectiveSystemPrompt.isNotBlank()) {
             messages.put(JSONObject().put("role", "system").put("content", effectiveSystemPrompt))
