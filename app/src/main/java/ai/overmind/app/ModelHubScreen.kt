@@ -179,7 +179,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                                 scope.launch {
                                     runCatching {
                                         HuggingFaceAuth.saveClientId(context, clientId)
-                                        HuggingFaceAuth.beginDeviceLogin()
+                                        HuggingFaceAuth.beginDeviceLogin(context)
                                     }.onSuccess { pending ->
                                         login = pending
                                         authStatus = "Mở Hugging Face và nhập mã bên dưới để cấp quyền."
