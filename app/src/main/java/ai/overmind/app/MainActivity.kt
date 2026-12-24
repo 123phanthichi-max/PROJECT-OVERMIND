@@ -294,7 +294,7 @@ private fun HomeScreen(
             }
         }
         item {
-            SectionHeader("AGENT SWARM", "View team", Icons.Rounded.Groups)
+            SectionHeader("AGENT SWARM", "4 ROLES", Icons.Rounded.Groups)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AgentCard("CORE", "Commander", agentStatus("Commander"), Violet, Icons.Rounded.Psychology, Modifier.weight(1f))
                 AgentCard("AGENT 01", "Researcher", agentStatus("Researcher"), Cyan, Icons.Rounded.Search, Modifier.weight(1f))
@@ -306,7 +306,7 @@ private fun HomeScreen(
             }
         }
         item {
-            SectionHeader("LIVE OVERVIEW", "All systems", Icons.Rounded.Insights)
+            SectionHeader("LIVE OVERVIEW", "LOCAL", Icons.Rounded.Insights)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("ACTIVE TASKS", activeCount.toString().padStart(2, '0'), if (viewModel.running) "Mission is in progress" else "Approved tasks executing", Modifier.weight(1f))
                 MetricCard("AGENT ROLES", "04", "Independent model routing", Modifier.weight(1f))
@@ -314,7 +314,7 @@ private fun HomeScreen(
             }
         }
         item {
-            SectionHeader("ACTIVITY", "View log", Icons.Rounded.Bolt)
+            SectionHeader("ACTIVITY", "RECENT", Icons.Rounded.Bolt)
             Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     ActivityRow("Private Workspace", "App-local storage is available", "LOCAL", Green, Icons.Rounded.FolderOpen)
@@ -375,8 +375,7 @@ private fun SectionHeader(title: String, action: String, icon: ImageVector) {
         Spacer(Modifier.width(7.dp))
         Text(title, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         Spacer(Modifier.weight(1f))
-        Text(action, color = Cyan, fontSize = 10.sp)
-        Icon(Icons.Rounded.ChevronRight, null, tint = Cyan, modifier = Modifier.size(15.dp))
+        Text(action, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
     }
 }
 
