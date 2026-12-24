@@ -113,7 +113,7 @@ object HuggingFaceAuth {
             setRequestProperty("Accept", "application/json")
             instanceFollowRedirects = false
         }
-        try {
+        return try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
