@@ -231,6 +231,147 @@ internal object InstaBoxClient {
         }
     }
 
+    internal fun validateSearchQuery(raw: String): String {
+        val query = raw.trim()
+        require(query.length in 1..120 && !query.contains('\u0000')) {
+            "Từ khóa tìm kiếm phải dài 1-120 ký tự."
+        }
+        return query
+    }
+
+    suspend fun resources(context: Context): InstaBoxToolOutput {
+        val script = """
+            import json, os, pathlib, shutil, time
+            root = pathlib.Path('/data/home/project')
+            def cpu_times():
+                with open('/proc/stat', 'r', encoding='utf-8') as f:
+                    values = list(map(int, f.readline().split()[1:]))
+                idle = values[3] + (values[4] if len(values) > 4 else 0)
+                return sum(values), idle
+            before = cpu_times()
+            time.sleep(0.25)
+            after = cpu_times()
+            total_delta = max(1, after[0] - before[0])
+            cpu_pct = round(100.0 * (total_delta - (after[1] - before[1])) / total_delta, 1)
+            mem = {}
+            with open('/proc/meminfo', 'r', encoding='utf-8') as f:
+                for line in f:
+                    key, value = line.split(':', 1)
+                    mem[key] = int(value.strip().split()[0]) * 1024
+            total_mem = mem.get('MemTotal', 0)
+            available = mem.get('MemAvailable', mem.get('MemFree', 0))
+            disk = shutil.disk_usage(root)
+            with open('/proc/uptime', 'r', encoding='utf-8') as f:
+                uptime = int(float(f.read().split()[0]))
+            print(json.dumps({
+                'cpu_percent': cpu_pct, 'cpu_count': os.cpu_count() or 0,
+                'ram_total_bytes': total_mem, 'ram_available_bytes': available,
+                'ram_used_percent': round(100.0 * (total_mem - available) / max(1, total_mem), 1),
+                'disk_total_bytes': disk.total, 'disk_free_bytes': disk.free,
+                'disk_used_percent': round(100.0 * (disk.total - disk.free) / max(1, disk.total), 1),
+                'uptime_seconds': uptime,
+                'load_average': os.getloadavg() if hasattr(os, 'getloadavg') else []
+            }))
+        """.trimIndent()
+        return runInternalPython(context, script, emptyList())
+    }
+
+    suspend fun inspectProject(context: Context): InstaBoxToolOutput {
+        val script = """
+            import json, os, pathlib, subprocess
+            root = pathlib.Path('/data/home/project').resolve()
+            ignored = {'.git', '.venv', 'venv', 'node_modules', '.gradle', '__pycache__', 'build'}
+            files = []
+            total_bytes = 0
+            scanned = 0
+            truncated = False
+            for base, dirs, names in os.walk(root):
+                depth = len(pathlib.Path(base).relative_to(root).parts)
+                if depth >= 5: dirs[:] = []
+                dirs[:] = [d for d in dirs if d not in ignored and not d.startswith('.overmind-')]
+                for name in names:
+                    p = pathlib.Path(base) / name
+                    try:
+                        if p.is_symlink(): continue
+                        size = p.stat().st_size
+                    except OSError:
+                        continue
+                    scanned += 1
+                    total_bytes += size
+                    files.append((size, p.relative_to(root).as_posix()))
+                    if scanned >= 3000:
+                        truncated = True
+                        break
+                if truncated: break
+            files.sort(reverse=True)
+            try:
+                git = subprocess.run(
+                    ['git', '-C', str(root), 'status', '--short', '--branch'],
+                    capture_output=True, text=True, timeout=5, check=False
+                )
+                git_status = (git.stdout or git.stderr).strip()[:4000]
+                git_available = git.returncode == 0
+            except Exception as e:
+                git_status, git_available = str(e)[:300], False
+            print(json.dumps({
+                'root': str(root), 'file_count_scanned': scanned,
+                'total_bytes_scanned': total_bytes, 'scan_truncated': truncated,
+                'largest_files': [{'path': p, 'bytes': size} for size, p in files[:8]],
+                'git_available': git_available, 'git_status': git_status
+            }, ensure_ascii=False))
+        """.trimIndent()
+        return runInternalPython(context, script, emptyList())
+    }
+
+    suspend fun searchFiles(context: Context, rawQuery: String): InstaBoxToolOutput {
+        val query = validateSearchQuery(rawQuery)
+        val script = """
+            import json, os, pathlib, sys
+            root = pathlib.Path('/data/home/project').resolve()
+            query = sys.argv[1].casefold()
+            ignored = {'.git', '.venv', 'venv', 'node_modules', '.gradle', '__pycache__', 'build'}
+            results = []
+            scanned = 0
+            bytes_scanned = 0
+            truncated = False
+            for base, dirs, names in os.walk(root):
+                depth = len(pathlib.Path(base).relative_to(root).parts)
+                if depth >= 5: dirs[:] = []
+                dirs[:] = [d for d in dirs if d not in ignored and not d.startswith('.overmind-')]
+                for name in names:
+                    p = pathlib.Path(base) / name
+                    try:
+                        if p.is_symlink(): continue
+                        rel = p.relative_to(root).as_posix()
+                        if query in name.casefold():
+                            results.append({'path': rel, 'match': 'filename'})
+                        size = p.stat().st_size
+                        if size > 128 * 1024 or bytes_scanned + size > 8 * 1024 * 1024:
+                            continue
+                        data = p.read_bytes()
+                        bytes_scanned += len(data)
+                        if b'\\x00' in data: continue
+                        text = data.decode('utf-8')
+                        for line_no, line in enumerate(text.splitlines(), 1):
+                            if query in line.casefold():
+                                results.append({'path': rel, 'line': line_no, 'text': line.strip()[:180]})
+                                if len(results) >= 30: break
+                    except (OSError, UnicodeError):
+                        continue
+                    scanned += 1
+                    if len(results) >= 30 or scanned >= 500 or bytes_scanned >= 8 * 1024 * 1024:
+                        truncated = True
+                        break
+                if truncated: break
+            print(json.dumps({
+                'query': sys.argv[1], 'results': results[:30],
+                'files_scanned': scanned, 'bytes_scanned': bytes_scanned,
+                'truncated': truncated
+            }, ensure_ascii=False))
+        """.trimIndent()
+        return runInternalPython(context, script, listOf(query))
+    }
+
     suspend fun listFiles(context: Context, relativePath: String = "."): InstaBoxToolOutput {
         val safePath = validateWorkspaceFilePath(relativePath)
         val script = """
