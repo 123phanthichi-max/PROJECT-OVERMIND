@@ -418,7 +418,9 @@ internal object InstaBoxClient {
                     .put("action", "start").put("width", 1280).put("height", 800), 90)
             }
             check(state.optBoolean("running", false)) { "Desktop đã cài nhưng chưa khởi động." }
-            InstaBoxToolOutput(true, "Desktop InstaBox đang chạy · 1280×800 · Chromium có thể được mở trong phiên này.")
+            val browser = launchChromium(context, "about:blank", onlyIfMissing = true)
+            check(browser.success) { browser.summary }
+            InstaBoxToolOutput(true, "Desktop và Chromium đang chạy · 1280×800 · profile riêng của OVERMIND.")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -426,28 +428,50 @@ internal object InstaBoxClient {
         }
     }
 
-    suspend fun browserOpen(context: Context, rawUrl: String): InstaBoxToolOutput {
-        val url = validateBrowserUrl(rawUrl)
-        val started = browserStart(context)
-        if (!started.success) return started
+    private suspend fun launchChromium(
+        context: Context,
+        url: String,
+        onlyIfMissing: Boolean
+    ): InstaBoxToolOutput {
         val script = """
-            import os, shutil, subprocess, sys
+            import os, pathlib, shutil, subprocess, sys
             os.environ["DISPLAY"] = ":1"
             url = sys.argv[1]
-            candidates = ("chromium", "chromium-browser", "google-chrome")
+            only_if_missing = sys.argv[2] == "1"
+            profile = "/data/home/.overmind-browser-profile"
+            if only_if_missing:
+                for entry in pathlib.Path("/proc").iterdir():
+                    if not entry.name.isdigit():
+                        continue
+                    try:
+                        command = (entry / "cmdline").read_bytes().decode("utf-8", "replace")
+                        comm = (entry / "comm").read_text(encoding="utf-8").strip().lower()
+                    except (OSError, UnicodeError):
+                        continue
+                    if profile in command and any(name in comm for name in ("chromium", "chrome")):
+                        print("Chromium profile OVERMIND đã chạy.")
+                        raise SystemExit(0)
+            candidates = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
             binary = next((shutil.which(name) for name in candidates if shutil.which(name)), None)
             if not binary:
                 raise SystemExit("Không tìm thấy Chromium/Chrome trong template InstaBox.")
             subprocess.Popen(
                 [binary, "--no-first-run", "--no-default-browser-check", "--disable-sync",
                  "--disable-extensions", "--password-store=basic",
-                 "--user-data-dir=/data/home/.overmind-browser-profile", url],
+                 "--user-data-dir=" + profile, url],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, start_new_session=True
             )
-            print("Đã gửi yêu cầu mở URL trong trình duyệt cloud.")
+            print("Đã gửi yêu cầu mở Chromium trong profile cô lập của OVERMIND.")
         """.trimIndent()
-        return runInternalPython(context, script, listOf(url))
+        return runInternalPython(context, script, listOf(url, if (onlyIfMissing) "1" else "0"))
+    }
+
+    suspend fun browserOpen(context: Context, rawUrl: String): InstaBoxToolOutput {
+        val url = validateBrowserUrl(rawUrl)
+        val started = browserStart(context)
+        if (!started.success) return started
+        return launchChromium(context, url, onlyIfMissing = false)
     }
 
     suspend fun createBrowserViewLink(context: Context): Result<InstaBoxBrowserLink> = withContext(Dispatchers.IO) {
