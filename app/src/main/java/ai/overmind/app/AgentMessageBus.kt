@@ -82,7 +82,7 @@ object AgentMessageBus {
             val raw = file.readText(Charsets.UTF_8)
             if (runCatching { JSONArray(raw) }.isFailure) {
                 val backup = File(file.parentFile, file.name + ".corrupt.bak")
-                if (!backup.exists()) file.copyTo(backup, overwrite = false)
+                if (!backup.exists()) runCatching { file.copyTo(backup, overwrite = false) }
                 return emptyList()
             }
             return readMessages(raw)
