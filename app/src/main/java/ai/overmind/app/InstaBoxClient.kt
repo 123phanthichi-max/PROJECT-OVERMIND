@@ -289,6 +289,14 @@ internal object InstaBoxClient {
             val tool = step.optString("tool")
             require(tool in allowedSteps) { "Browser step '$tool' chưa được cho phép." }
             val stepArgs = step.optJSONObject("args") ?: JSONObject()
+            if (tool in setOf("click", "click_element", "type_text")) {
+                val riskyAction = Regex(
+                    "\\b(login|log\\s*in|sign\\s*up|password|passwd|secret|otp|captcha|pay|payment|buy|purchase|checkout|submit|send|post|delete|remove|transfer|vote|review|follow|subscribe)\\b"
+                )
+                require(!riskyAction.containsMatchIn(stepArgs.toString().lowercase())) {
+                    "Hành động có thể đăng nhập, gửi dữ liệu, giao dịch hoặc tạo tương tác bị chặn; hãy xin xác nhận và xử lý thủ công."
+                }
+            }
             when (tool) {
                 "type_text" -> require(stepArgs.optString("text").length <= 2000) {
                     "Mỗi lần nhập văn bản tối đa 2000 ký tự."
