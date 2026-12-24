@@ -298,8 +298,15 @@ internal object InstaBoxClient {
                 }
             }
             when (tool) {
-                "type_text" -> require(stepArgs.optString("text").length <= 2000) {
-                    "Mỗi lần nhập văn bản tối đa 2000 ký tự."
+                "type_text" -> {
+                    val typed = stepArgs.optString("text")
+                    require(typed.length <= 2000) { "Mỗi lần nhập văn bản tối đa 2000 ký tự." }
+                    val lower = typed.trim().lowercase()
+                    require(!Regex("^(chrome|file|javascript|data|about):").containsMatchIn(lower) &&
+                        !lower.contains("localhost") && !lower.contains("127.0.0.1") &&
+                        !lower.contains("192.168.") && !lower.contains("10.0.0.")) {
+                        "Không cho phép điều hướng tới URL nội bộ hoặc scheme đặc quyền qua bàn phím."
+                    }
                 }
                 "wait" -> require(stepArgs.optInt("milliseconds", 0) in 0..5000) {
                     "Chờ trình duyệt tối đa 5 giây mỗi bước."
@@ -498,7 +505,7 @@ internal object InstaBoxClient {
             ).stdout.strip()
             process = pathlib.Path("/proc") / str(pid)
             comm = (process / "comm").read_text(encoding="utf-8").strip().lower()
-            command = (process / "cmdline").read_bytes().decode("utf-8", "replace").replace("\\x00", " ")
+            command = (process / "cmdline").read_bytes().decode("utf-8", "replace").replace("\x00", " ")
             if actual != str(pid):
                 raise SystemExit("window_pid_mismatch")
             if not any(name in comm for name in ("chromium", "chrome")):
