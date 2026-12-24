@@ -32,7 +32,9 @@ class InstaBoxBrowserTest {
             "http://127.0.0.1",
             "http://192.168.1.1",
             "http://10.0.0.2",
-            "http://machine.local"
+            "http://machine.local",
+            "http://2130706433",
+            "http://0x7f000001"
         ).forEach { url ->
             assertThrows(IllegalArgumentException::class.java) {
                 InstaBoxClient.validateBrowserUrl(url)
@@ -94,6 +96,22 @@ class InstaBoxBrowserTest {
                 listOf(BrowserStepInput("type_text", """{"text":"weather forecast in Hanoi"}""", "weather forecast in Hanoi"))
             )
         )
+    }
+
+    @Test
+    fun rejectsPrivilegedAndInternalNavigationTypedIntoBrowser() {
+        listOf(
+            "chrome://settings",
+            "file:///etc/passwd",
+            "http://localhost",
+            "https://2130706433"
+        ).forEach { text ->
+            assertThrows(IllegalArgumentException::class.java) {
+                InstaBoxClient.validateBrowserRunInput(
+                    BrowserRunInput(1, 2, listOf(BrowserStepInput("type_text", """{"text":"$text"}""", text)))
+                )
+            }
+        }
     }
 
     @Test
