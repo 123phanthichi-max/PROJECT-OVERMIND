@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
@@ -864,6 +865,8 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
             }
         }
 
+        InstaBoxConnectionCard()
+
         Text("AGENT WORKSPACE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         listOf(
             Triple("Commander", "Điều phối nhiệm vụ và chọn agent", Violet),
@@ -885,7 +888,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
             }
         }
         Text(
-            "Commander lập kế hoạch và đề xuất chủ sở hữu task; Orchestrator thực hiện quy trình 6 lượt đã cấu hình. Researcher và Builder chạy song song, sau đó Critic phản biện, Builder sửa đổi và Commander tổng hợp. Task bổ sung cần bạn duyệt. Web và Workspace chịu quyền riêng. Terminal chưa được triển khai.",
+            "Commander lập kế hoạch và đề xuất chủ sở hữu task; Orchestrator thực hiện quy trình 6 lượt đã cấu hình. Researcher và Builder chạy song song, sau đó Critic phản biện, Builder sửa đổi và Commander tổng hợp. Task bổ sung cần bạn duyệt. Web và Workspace chịu quyền riêng. InstaBox Terminal là máy cloud độc lập, chỉ Builder được dùng khi đã cấu hình kết nối và bật từng quyền trong Security Center.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
         Spacer(Modifier.height(10.dp))
@@ -1516,6 +1519,112 @@ private fun AgentRouteEditor(
     }
 }
 
+@Composable
+private fun InstaBoxConnectionCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var machineId by rememberSaveable { mutableStateOf(InstaBoxConfigStore.machineId(context)) }
+    var apiKey by remember { mutableStateOf("") }
+    var showKey by rememberSaveable { mutableStateOf(false) }
+    var keySaved by remember { mutableStateOf(InstaBoxConfigStore.hasApiKey(context)) }
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var statusGood by remember { mutableStateOf(false) }
+
+    Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("INSTABOX CLOUD TERMINAL", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text("Kết nối máy InstaBox", color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Surface(color = if (keySaved) Color(0xFF15352F) else Color(0xFF342A22), shape = CircleShape) {
+                    Text(if (keySaved) "KEY SAVED" else "NOT CONNECTED", color = if (keySaved) Green else Color(0xFFFFC27A), fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                }
+            }
+            Text("Machine ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = machineId,
+                onValueChange = { machineId = it; status = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("m_...", color = Muted) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A), focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("INSTABox API KEY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                if (keySaved) Text("ĐÃ MÃ HÓA TRÊN THIẾT BỊ", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it; status = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text(if (keySaved) "Để trống để giữ key hiện tại" else "Dán key ibk_...", color = Muted) },
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showKey = !showKey }) {
+                        Icon(if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "Toggle InstaBox key visibility", tint = Muted)
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A), focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan)
+            )
+            Button(
+                onClick = {
+                    try {
+                        InstaBoxConfigStore.save(context, machineId, apiKey)
+                        apiKey = ""
+                        keySaved = InstaBoxConfigStore.hasApiKey(context)
+                        checking = true
+                        status = "Đang kiểm tra kết nối..."
+                        scope.launch {
+                            val result = InstaBoxClient.testConnection(context)
+                            checking = false
+                            statusGood = result.isSuccess
+                            status = result.getOrElse { it.message ?: "Không thể kết nối InstaBox." }
+                        }
+                    } catch (error: Exception) {
+                        statusGood = false
+                        status = error.message ?: "Không thể lưu cấu hình."
+                    }
+                },
+                enabled = !checking && machineId.isNotBlank() && (keySaved || apiKey.isNotBlank()),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Violet)
+            ) {
+                if (checking) CircularProgressIndicator(Modifier.size(16.dp), color = White, strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.CloudDone, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (checking) "Đang kiểm tra..." else "Lưu & kiểm tra kết nối", fontWeight = FontWeight.Bold)
+            }
+            if (keySaved) {
+                TextButton(
+                    onClick = {
+                        InstaBoxConfigStore.clearApiKey(context)
+                        keySaved = false
+                        status = "Đã xóa API key khỏi thiết bị."
+                        statusGood = false
+                    },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Xóa API key", color = Color(0xFFFFA0A0), fontSize = 10.sp)
+                }
+            }
+            if (status.isNotBlank()) {
+                Text(status, color = if (statusGood) Green else if (checking) Muted else Color(0xFFFFA0A0), fontSize = 10.sp, lineHeight = 15.sp)
+            }
+            Text(
+                "API key được mã hóa bằng Android Keystore và chỉ gửi tới api.instabox.sh. Lệnh của Builder chỉ chạy trong VM, trong /data/home/project; không truy cập tệp điện thoại. Không chia sẻ key trong chat.",
+                color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+            )
+        }
+    }
+}
+
 private fun stageLabel(stages: List<AgentStage>, id: String): String {
     val stage = stages.firstOrNull { it.id == id } ?: return "Standby"
     return when (stage.status) {
@@ -1559,7 +1668,7 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Quyền giới hạn theo vai trò", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Không agent nào có quyền chạy terminal. Web search chỉ dành cho Researcher.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                    Text("Terminal cloud chỉ dành cho Builder khi đã cấu hình InstaBox và bật từng quyền riêng. Không có quyền terminal trên điện thoại.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                 }
             }
         }
@@ -1602,6 +1711,11 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
                 if (role == "builder") add(Triple("workspace.compare_files", "So sánh hai tệp", "Báo các dòng khác nhau giữa hai tệp."))
                 if (role == "builder") add(Triple("workspace.backup", "Sao lưu tệp", "Tạo bản sao có dấu thời gian, không ghi đè."))
                 if (role == "builder") add(Triple("workspace.remove_blank_lines", "Xóa dòng trống", "Loại bỏ các dòng chỉ chứa khoảng trắng."))
+                if (role == "builder") add(Triple("instabox.status", "Trạng thái InstaBox", "Đọc trạng thái máy cloud đã cấu hình. Mặc định tắt."))
+                if (role == "builder") add(Triple("instabox.files.list", "Liệt kê tệp InstaBox", "Chỉ liệt kê trong /data/home/project."))
+                if (role == "builder") add(Triple("instabox.files.read", "Đọc tệp InstaBox", "Đọc tệp UTF-8 trong workspace, trả SHA-256 để kiểm soát cập nhật."))
+                if (role == "builder") add(Triple("instabox.files.write", "Ghi tệp InstaBox", "Tạo hoặc cập nhật tệp trong workspace bằng SHA-256 kỳ vọng, không ghi đè âm thầm."))
+                if (role == "builder") add(Triple("instabox.exec", "Chạy lệnh InstaBox", "Chạy argv trên VM, không qua shell. Chỉ bật khi thật sự cần terminal."))
                 if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
                 if (role == "researcher") add(Triple("web.open", "Đọc trang nguồn", "Mở một trang HTTPS công khai và trích nội dung văn bản."))
                 if (role == "researcher") add(Triple("web.search_news", "Tìm tin tức", "Ưu tiên tin tức và diễn biến thời sự."))
