@@ -2,6 +2,8 @@ package ai.overmind.app
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -91,8 +93,10 @@ object ModelDownloadManager {
                     var received = resumedFrom
                     onProgress(ModelDownloadProgress(received, total))
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
+                        currentCoroutineContext().ensureActive()
                         output.write(buffer, 0, count)
                         received += count
                         onProgress(ModelDownloadProgress(received, total))
