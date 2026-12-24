@@ -132,7 +132,7 @@ object AgentOrchestrator {
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
-                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu có thể yêu cầu thêm công cụ nếu cần, tối đa 8 lần gọi trong lượt agent.")
+                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu thêm công cụ nếu cần, tối đa 8 lần gọi trong lượt agent.")
                     val nextPrompt = if (toolStep < 7) {
                         toolAwarePrompt + "\nCòn tối đa 7 lượt gọi công cụ trong lượt agent; chỉ yêu cầu thêm khi cần."
                     } else {
