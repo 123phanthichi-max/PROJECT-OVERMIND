@@ -196,39 +196,28 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
 
 @Composable
 private fun CinematicBackdrop() {
-    val transition = rememberInfiniteTransition(label = "overmind-atmosphere")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Reverse),
-        label = "atmosphere-drift"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.42f,
-        animationSpec = infiniteRepeatable(tween(5200), RepeatMode.Reverse),
-        label = "atmosphere-pulse"
-    )
+    // Static ambient lighting keeps the visual identity without an always-running
+    // animation loop that consumes GPU time and battery while the user is chatting.
     Canvas(Modifier.fillMaxSize()) {
         drawRect(
             brush = Brush.verticalGradient(
                 listOf(Color(0xFF090D18), Color(0xFF0B1221), Color(0xFF080D18))
             )
         )
-        val center = Offset(size.width * (0.78f - drift * 0.12f), size.height * 0.12f)
+        val center = Offset(size.width * 0.72f, size.height * 0.12f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Violet.copy(alpha = pulse * 0.34f), Color.Transparent),
+                colors = listOf(Violet.copy(alpha = 0.075f), Color.Transparent),
                 center = center,
                 radius = size.minDimension * 0.78f
             ),
             radius = size.minDimension * 0.78f,
             center = center
         )
-        val lower = Offset(size.width * (0.08f + drift * 0.10f), size.height * 0.84f)
+        val lower = Offset(size.width * 0.12f, size.height * 0.84f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Cyan.copy(alpha = pulse * 0.20f), Color.Transparent),
+                colors = listOf(Cyan.copy(alpha = 0.04f), Color.Transparent),
                 center = lower,
                 radius = size.minDimension * 0.62f
             ),
