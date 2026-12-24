@@ -654,7 +654,6 @@ fun ModelHubScreen(padding: PaddingValues) {
                             Button(
                                 onClick = {
                                     if (downloadBusy) {
-                                        downloadMessage = "Đang yêu cầu tạm dừng. Phần đã tải sẽ được giữ lại."
                                         WorkManager.getInstance(context).cancelUniqueWork(downloadWorkName)
                                     } else {
                                         if (!ModelDownloadPolicy.isSha256(selectedFileSha)) {
