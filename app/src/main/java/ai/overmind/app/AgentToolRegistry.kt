@@ -48,8 +48,14 @@ object AgentToolRegistry {
         }
         val enabledNames = enabled.map { it.first }.toSet()
         val examples = buildList {
+            if ("workspace.list" in enabledNames) {
+                add("""Ví dụ liệt kê tệp: $MARKER{"name":"workspace.list","arguments":{}}""")
+            }
             if ("workspace.read" in enabledNames) {
                 add("""Ví dụ đọc tệp: $MARKER{"name":"workspace.read","arguments":{"filename":"notes.md"}}""")
+            }
+            if ("workspace.search" in enabledNames) {
+                add("""Ví dụ tìm trong Workspace: $MARKER{"name":"workspace.search","arguments":{"query":"keyword"}}""")
             }
             if ("workspace.write" in enabledNames) {
                 add("""Ví dụ tạo tệp: $MARKER{"name":"workspace.write","arguments":{"filename":"deliverable.md","content":"Nội dung"}}""")
@@ -69,8 +75,7 @@ object AgentToolRegistry {
             ${enabled.map { it.second }.joinToString("\n")}
             QUY TRÌNH ĐIỀU KHIỂN TOOL:
             1. Chọn đúng một công cụ trong danh sách được cấp và cung cấp đủ arguments.
-            2. Khi cần gọi, xuất đúng một dòng độc lập theo mẫu:
-            $MARKER{"name":"workspace.list","arguments":{}}
+            2. Khi cần gọi, xuất đúng một dòng độc lập theo ví dụ phù hợp bên dưới.
             3. Không đặt marker trong Markdown, không gọi nhiều tool trong một dòng, không tự bịa kết quả.
             4. Chờ ứng dụng thực thi và trả về TOOL SUCCESS hoặc TOOL BLOCKED. Chỉ tiếp tục dựa trên kết quả thực tế đó.
             5. Nếu bị chặn, giải thích quyền còn thiếu; không thử lách Permission Center.
