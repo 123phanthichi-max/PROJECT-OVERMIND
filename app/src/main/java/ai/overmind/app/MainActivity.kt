@@ -1508,6 +1508,22 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
                 if (role == "builder") add(Triple("workspace.remove_blank_lines", "Xóa dòng trống", "Loại bỏ các dòng chỉ chứa khoảng trắng."))
                 if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
                 if (role == "researcher") add(Triple("web.open", "Đọc trang nguồn", "Mở một trang HTTPS công khai và trích nội dung văn bản."))
+                if (role == "researcher") add(Triple("web.search_news", "Tìm tin tức", "Ưu tiên tin tức và diễn biến thời sự."))
+                if (role == "researcher") add(Triple("web.search_academic", "Tìm nghiên cứu học thuật", "Ưu tiên bài nghiên cứu và tài liệu học thuật."))
+                if (role == "researcher") add(Triple("web.search_official", "Tìm nguồn chính thức", "Ưu tiên tài liệu chính thức và hướng dẫn của tổ chức."))
+                if (role == "researcher") add(Triple("web.search_github", "Tìm GitHub", "Tìm repository và dự án công khai trên GitHub."))
+                if (role == "researcher") add(Triple("web.search_reddit", "Tìm Reddit", "Tìm thảo luận cộng đồng công khai."))
+                if (role == "researcher") add(Triple("web.search_docs", "Tìm tài liệu kỹ thuật", "Ưu tiên docs, manual và reference."))
+                if (role == "researcher") add(Triple("web.search_tutorials", "Tìm hướng dẫn", "Ưu tiên tutorial và hướng dẫn từng bước."))
+                if (role == "researcher") add(Triple("web.search_videos", "Tìm video", "Tìm nội dung video liên quan."))
+                if (role == "researcher") add(Triple("web.search_vietnamese", "Tìm bằng tiếng Việt", "Ưu tiên kết quả tiếng Việt."))
+                if (role == "researcher") add(Triple("web.search_english", "Tìm bằng tiếng Anh", "Ưu tiên kết quả tiếng Anh."))
+                if (role == "researcher") add(Triple("web.search_recent", "Tìm nội dung mới", "Thêm từ khóa latest và recent vào truy vấn."))
+                if (role == "researcher") add(Triple("web.search_comparison", "Tìm bài so sánh", "Ưu tiên bài so sánh và phân tích khác biệt."))
+                if (role == "researcher") add(Triple("web.search_reviews", "Tìm đánh giá", "Tìm bài đánh giá và trải nghiệm người dùng."))
+                if (role == "researcher") add(Triple("web.search_definitions", "Tìm định nghĩa", "Ưu tiên glossary và giải thích thuật ngữ."))
+                if (role == "researcher") add(Triple("web.search_security", "Tìm cảnh báo bảo mật", "Tìm advisory và thông tin CVE."))
+                if (role == "researcher") add(Triple("web.search_opensource", "Tìm mã nguồn mở", "Ưu tiên repository và dự án open-source."))
             }
             Surface(color = Panel, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
