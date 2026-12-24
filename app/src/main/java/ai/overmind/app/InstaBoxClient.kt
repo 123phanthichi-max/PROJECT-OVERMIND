@@ -197,7 +197,8 @@ internal object InstaBoxClient {
         argv: List<String>,
         cwd: String = WORKSPACE_ROOT,
         timeoutSeconds: Int = 60,
-        stdin: String? = null
+        stdin: String? = null,
+        maxOutputChars: Int = MAX_OUTPUT_CHARS
     ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
         try {
             val safeArgv = validateArgv(argv)
@@ -205,6 +206,9 @@ internal object InstaBoxClient {
             require(timeoutSeconds in 1..600) { "Timeout phải nằm trong khoảng 1-600 giây." }
             require(stdin == null || (stdin.length <= 64 * 1024 && !stdin.contains('\u0000'))) {
                 "stdin vượt giới hạn 64 KiB hoặc chứa ký tự NUL."
+            }
+            require(maxOutputChars in MAX_OUTPUT_CHARS..(2 * 1024 * 1024)) {
+                "Giới hạn output không hợp lệ."
             }
             val body = JSONObject()
                 .put("argv", JSONArray(safeArgv))
@@ -218,8 +222,8 @@ internal object InstaBoxClient {
                 body,
                 timeoutSeconds + 20
             )
-            val stdout = response.optString("stdout").take(MAX_OUTPUT_CHARS)
-            val stderr = response.optString("stderr").take(MAX_OUTPUT_CHARS)
+            val stdout = response.optString("stdout").take(maxOutputChars)
+            val stderr = response.optString("stderr").take(maxOutputChars)
             val exitCode = response.optInt("exit_code", -1)
             val timedOut = response.optBoolean("timed_out", false)
             val truncated = response.optBoolean("truncated", false)
@@ -272,7 +276,7 @@ internal object InstaBoxClient {
         require(pid > 0 && windowId > 0) { "run_steps cần pid và window_id hợp lệ từ lần quan sát gần nhất." }
         val steps = args.optJSONArray("steps") ?: error("run_steps cần mảng steps.")
         require(steps.length() in 1..12) { "Mỗi lượt chỉ được thực hiện 1-12 bước trình duyệt." }
-        val allowedSteps = setOf("click", "type_text", "press_key", "scroll", "move_mouse", "drag", "wait")
+        val allowedSteps = setOf("click", "click_element", "type_text", "press_key", "scroll", "move_mouse", "drag", "wait", "get_accessibility_tree", "get_window_state")
         for (index in 0 until steps.length()) {
             val step = steps.optJSONObject(index) ?: error("Bước trình duyệt không hợp lệ.")
             val tool = step.optString("tool")
@@ -373,7 +377,8 @@ internal object InstaBoxClient {
             listOf("instabox-computer-use", "mcp"),
             WORKSPACE_ROOT,
             timeoutSeconds,
-            stdin
+            stdin,
+            2 * 1024 * 1024
         )
         if (!execution.success) error(execution.summary.takeLast(800))
         val stdout = execution.summary.substringAfter("STDOUT:\n", "")
@@ -394,8 +399,8 @@ internal object InstaBoxClient {
                 append("Computer-use tools khả dụng: ")
                 append((0 until tools.length()).mapNotNull { tools.optJSONObject(it) }
                     .joinToString("; ") { tool ->
-                        "${tool.optString("name")}: ${tool.optString("description").take(180)}"
-                    }.take(6000))
+                        "${tool.optString("name")}: ${tool.optString("description").take(180)} schema=${tool.optJSONObject("inputSchema")?.toString()?.take(500).orEmpty()}"
+                    }.take(8000))
             }
             InstaBoxToolOutput(tools.length() > 0, summary)
         } catch (cancelled: CancellationException) {
@@ -468,7 +473,7 @@ internal object InstaBoxClient {
                 }
                 val result = computerUseRequest(
                     context, "tools/call",
-                    JSONObject().put("name", "get_desktop_state").put("arguments", JSONObject()),
+                    JSONObject().put("name", "list_windows").put("arguments", JSONObject()),
                     60
                 )
                 val content = result.optJSONArray("content") ?: JSONArray()
