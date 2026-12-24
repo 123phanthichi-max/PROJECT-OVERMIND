@@ -1,6 +1,7 @@
 package ai.overmind.app
 
 import android.content.Context
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -39,8 +40,8 @@ object AgentMessageBus {
     private const val PREFS = "overmind_agent_bus"
     private const val KEY_MESSAGES = "messages"
     private const val KEY_TASKS = "tasks"
-    private const val MAX_MESSAGES = 160
-    private const val MAX_TASKS = 120
+    private const val MAX_MESSAGES_PER_MISSION = 160
+    private const val MAX_TASKS = 900
     private val roles = setOf("Commander", "Researcher", "Builder", "Critic", "User", "Swarm")
 
     @Synchronized
@@ -61,18 +62,47 @@ object AgentMessageBus {
             content = content.take(1800),
             createdAt = System.currentTimeMillis()
         )
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val items = readMessages(prefs.getString(KEY_MESSAGES, null)).toMutableList()
+        val items = readMissionMessages(context, missionId).toMutableList()
         items.add(message)
-        val bounded = items.takeLast(MAX_MESSAGES)
-        prefs.edit().putString(KEY_MESSAGES, encodeMessages(bounded).toString()).apply()
+        writeMissionMessages(context, missionId, items.takeLast(MAX_MESSAGES_PER_MISSION))
         return message
     }
 
-    fun messages(context: Context, missionId: String): List<AgentBusMessage> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun messages(context: Context, missionId: String): List<AgentBusMessage> =
+        readMissionMessages(context, missionId).sortedBy { it.createdAt }
+
+    private fun messageFile(context: Context, missionId: String): File {
+        require(missionId.matches(Regex("^[A-Za-z0-9_-]{1,80}$"))) { "Mission ID không hợp lệ." }
+        return File(File(context.filesDir, "agent_bus_messages"), "$missionId.json")
+    }
+
+    private fun readMissionMessages(context: Context, missionId: String): List<AgentBusMessage> {
+        val file = messageFile(context, missionId)
+        if (file.isFile) {
+            return runCatching { readMessages(file.readText(Charsets.UTF_8)) }
+                .getOrElse { error("Không thể đọc Message Bus của mission: ${it.message}") }
+        }
+        val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_MESSAGES, null)
-        return readMessages(raw).filter { it.missionId == missionId }.sortedBy { it.createdAt }
+        return readMessages(legacy).filter { it.missionId == missionId }
+    }
+
+    private fun writeMissionMessages(context: Context, missionId: String, messages: List<AgentBusMessage>) {
+        val target = messageFile(context, missionId)
+        val directory = target.parentFile ?: error("Không thể xác định thư mục Message Bus.")
+        if (!directory.exists() && !directory.mkdirs()) error("Không thể tạo thư mục Message Bus.")
+        val temporary = File(directory, target.name + ".tmp")
+        temporary.writeText(encodeMessages(messages).toString(), Charsets.UTF_8)
+        try {
+            java.nio.file.Files.move(temporary.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            java.nio.file.Files.move(temporary.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
     }
 
     @Synchronized
@@ -234,6 +264,7 @@ object AgentMessageBus {
             .putString(KEY_MESSAGES, encodeMessages(messages).toString())
             .putString(KEY_TASKS, encodeTasks(tasks).toString())
             .apply()
+        messageFile(context, missionId).delete()
     }
 
     private fun saveTasks(
