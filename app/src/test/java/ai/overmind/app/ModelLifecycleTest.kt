@@ -24,6 +24,21 @@ class ModelLifecycleTest {
         activeAgentCount = active
     )
 
+    @Test fun installConfigKeepsSourceFormatSeparateFromLlamaCpp() {
+        val llama = ModelInstallConfig(ModelEngine.LLAMA_CPP, ModelQuantization.Q5_K_M)
+        val source = ModelInstallConfig(ModelEngine.SOURCE_FORMAT, ModelQuantization.NONE)
+        assertTrue(llama.canRunInApp)
+        assertFalse(source.canRunInApp)
+        assertEquals("gguf", ModelInstallPolicy.searchFilter(llama))
+        assertNull(ModelInstallPolicy.searchFilter(source))
+        assertFalse(ModelInstallPolicy.canClaimInstalled(true, false, true))
+        assertFalse(ModelInstallPolicy.canClaimInstalled(true, true, false))
+        assertTrue(ModelInstallPolicy.canClaimInstalled(true, true, true))
+        assertThrows(IllegalArgumentException::class.java) {
+            ModelInstallConfig(ModelEngine.SOURCE_FORMAT, ModelQuantization.Q4_K_M)
+        }
+    }
+
     @Test fun promotionRequiresVerifiedChecksumAndSmokeTest() {
         assertTrue(ModelLifecyclePolicy.canPromote(ModelLifecycleState.VERIFIED, true, true))
         assertFalse(ModelLifecyclePolicy.canPromote(ModelLifecycleState.VERIFIED, false, true))
