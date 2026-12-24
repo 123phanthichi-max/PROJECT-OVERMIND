@@ -31,14 +31,14 @@ class AgentToolRegistryTest {
 
     @Test
     fun doesNotTreatEmbeddedMarkerAsRequest() {
-        val output = "Đây là văn bản minh họa: OVERMIND_TOOL:{\\"name\\":\\"workspace.list\\",\\"arguments\\":{}}"
+        val output = """Đây là văn bản minh họa: OVERMIND_TOOL:{"name":"workspace.list","arguments":{}}"""
 
         assertFalse(AgentToolRegistry.hasToolRequest(output))
     }
 
     @Test
     fun acceptsLeadingWhitespaceOnStandaloneMarker() {
-        val output = "  OVERMIND_TOOL:{\\"name\\":\\"workspace.list\\",\\"arguments\\":{}}"
+        val output = """  OVERMIND_TOOL:{"name":"workspace.list","arguments":{}}"""
 
         assertTrue(AgentToolRegistry.hasToolRequest(output))
     }
@@ -64,7 +64,7 @@ class AgentToolRegistryTest {
 
     @Test
     fun leavesOrdinaryOutputUnchanged() {
-        val output = "Kết quả đã được tổng hợp.\\nKhông có yêu cầu công cụ."
+        val output = "Kết quả đã được tổng hợp.\nKhông có yêu cầu công cụ."
 
         assertFalse(AgentToolRegistry.hasToolRequest(output))
         assertEquals(output, AgentToolRegistry.removeToolRequestLines(output))
