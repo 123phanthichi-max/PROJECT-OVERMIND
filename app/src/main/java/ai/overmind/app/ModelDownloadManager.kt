@@ -122,6 +122,15 @@ object ModelDownloadManager {
             check(partial.renameTo(completed)) {
                 "Không thể chuyển file đã xác minh sang thư mục hoàn tất."
             }
+            ModelLibraryStore.registerVerified(
+                context = context,
+                repoId = repoId,
+                revision = revision,
+                filename = filename,
+                file = completed,
+                sizeBytes = actualSize,
+                sha256 = actualSha
+            )
             ModelDownloadResult(completed, actualSize, actualSha, resumedFrom)
         } finally {
             connection.disconnect()
