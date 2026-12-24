@@ -286,8 +286,7 @@ object ApiCompatibleClient {
         context: Context,
         history: List<Pair<String, String>>,
         systemPrompt: String? = null,
-        route: AgentModelRoute? = null,
-        allowMemoryCommands: Boolean = false
+        route: AgentModelRoute? = null
     ): String = withContext(Dispatchers.IO) {
         val providerId = route?.providerId ?: ApiConfigStore.providerId(context)
         require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
@@ -297,12 +296,6 @@ object ApiCompatibleClient {
         val model = route?.model ?: ApiConfigStore.model(context)
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
-        val latestUserText = history.lastOrNull { it.first == "user" }?.second.orEmpty()
-        val memoryCommandStatus = if (allowMemoryCommands) {
-            runCatching {
-                UserMemoryStore.applyExplicitCommand(context, latestUserText)
-            }.getOrElse { "Yêu cầu bộ nhớ bị từ chối: ${it.message ?: "nội dung không hợp lệ"}" }
-        } else null
         val effectiveSystemPrompt = buildString {
             append(AgentIdentityPrompt.compose(context, systemPrompt))
             if (memoryCommandStatus != null) {
