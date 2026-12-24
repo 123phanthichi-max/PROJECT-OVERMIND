@@ -40,7 +40,7 @@ object InferenceRouterPolicy {
         val parsed = runCatching { URL(value.trim().trimEnd('/')) }.getOrNull() ?: return false
         if (parsed.userInfo != null || parsed.query != null || parsed.ref != null) return false
         val host = parsed.host.lowercase()
-        val local = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        val local = host == "localhost"
         return (parsed.protocol == "https" || (parsed.protocol == "http" && local)) &&
             parsed.port in -1..65535 &&
             parsed.path.length <= 180
