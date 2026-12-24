@@ -23,7 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -146,6 +148,7 @@ object ModelHubStore {
     private const val KEY_QUANT = "install_quantization"
     private const val KEY_SELECTED_FILE = "selected_file"
     private const val KEY_SELECTED_FILE_SHA = "selected_file_sha256"
+    private const val KEY_SELECTED_FILE_SIZE = "selected_file_size_bytes"
 
     fun installConfig(context: Context): ModelInstallConfig {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -173,11 +176,16 @@ object ModelHubStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_SELECTED_FILE_SHA, "") ?: ""
 
+    fun selectedFileSize(context: Context): Long? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_SELECTED_FILE_SIZE, -1L).takeIf { it >= 0L }
+
     fun selectFile(context: Context, file: HubModelFile) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_SELECTED_FILE, file.path)
             .putString(KEY_SELECTED_FILE_SHA, file.sha256.orEmpty())
+            .putLong(KEY_SELECTED_FILE_SIZE, file.sizeBytes ?: -1L)
             .apply()
     }
 
@@ -208,6 +216,12 @@ fun ModelHubScreen(padding: PaddingValues) {
     var models by remember { mutableStateOf<List<HubModel>>(emptyList()) }
     var selected by remember { mutableStateOf(ModelHubStore.selected(context)) }
     var selectedFile by remember { mutableStateOf(ModelHubStore.selectedFile(context)) }
+    var selectedFileSize by remember { mutableStateOf(ModelHubStore.selectedFileSize(context)) }
+    var selectedFileSha by remember { mutableStateOf(ModelHubStore.selectedFileSha256(context)) }
+    var downloadProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
+    var downloadStatus by remember { mutableStateOf("Chưa tải file model.") }
+    var downloadBusy by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
     var fileCatalogs by remember { mutableStateOf<Map<String, List<HubModelFile>>>(emptyMap()) }
     var fileLoading by remember { mutableStateOf<Set<String>>(emptySet()) }
     var fileErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -418,7 +432,70 @@ fun ModelHubScreen(padding: PaddingValues) {
                         Text(selected, fontWeight = FontWeight.Bold)
                         if (selectedFile.isNotBlank()) Text("File: $selectedFile", fontSize = 12.sp)
                         else Text("Chưa chọn file cụ thể.", fontSize = 12.sp)
-                        Text("Đã lưu lựa chọn. Chưa tải hoặc khởi chạy model trên máy chủ.", fontSize = 12.sp)
+                        Text("SHA-256: ${selectedFileSha.ifBlank { "Chưa có" }}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(downloadStatus, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        downloadProgress?.let { progress ->
+                            if (progress.fraction != null) {
+                                LinearProgressIndicator(progress = { progress.fraction.toFloat() }, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            Text(
+                                "${String.format(java.util.Locale.US, "%.2f", progress.downloadedBytes / 1_000_000_000.0)} GB" +
+                                    (progress.totalBytes?.let { " / ${String.format(java.util.Locale.US, "%.2f", it / 1_000_000_000.0)} GB" } ?: ""),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    if (downloadBusy) {
+                                        downloadJob?.cancel()
+                                        downloadStatus = "Đang yêu cầu tạm dừng. Phần đã tải sẽ được giữ lại để tiếp tục."
+                                    } else {
+                                        val sha = selectedFileSha
+                                        if (selectedFile.isBlank()) {
+                                            downloadStatus = "Hãy chọn file cụ thể trước."
+                                        } else if (!ModelDownloadPolicy.isSha256(sha)) {
+                                            downloadStatus = "File chưa có SHA-256 từ Hugging Face, không thể xác minh an toàn."
+                                        } else {
+                                            downloadBusy = true
+                                            downloadStatus = "Đang tải từ Hugging Face…"
+                                            downloadProgress = null
+                                            val job = scope.launch {
+                                                try {
+                                                    val result = ModelDownloadManager.download(
+                                                        context = context,
+                                                        repoId = selected,
+                                                        revision = "main",
+                                                        filename = selectedFile,
+                                                        expectedSizeBytes = selectedFileSize,
+                                                        expectedSha256 = sha,
+                                                        onProgress = { value -> downloadProgress = value }
+                                                    )
+                                                    downloadStatus = "Đã tải và xác minh SHA-256. File nằm trong vùng lưu trữ riêng của ứng dụng."
+                                                    downloadProgress = ModelDownloadProgress(result.sizeBytes, result.sizeBytes)
+                                                } catch (cancelled: CancellationException) {
+                                                    downloadStatus = "Đã tạm dừng. Có thể bấm tiếp tục để tải phần còn thiếu."
+                                                    throw cancelled
+                                                } catch (error: Exception) {
+                                                    downloadStatus = error.message ?: "Tải model thất bại."
+                                                } finally {
+                                                    downloadBusy = false
+                                                    downloadJob = null
+                                                }
+                                            }
+                                            downloadJob = job
+                                        }
+                                    }
+                                },
+                                enabled = selected.isNotBlank() && selectedFile.isNotBlank(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (downloadBusy) "Tạm dừng" else "Tải / tiếp tục")
+                            }
+                        }
                     }
                 }
             }
@@ -505,7 +582,11 @@ fun ModelHubScreen(padding: PaddingValues) {
                                         ModelHubStore.select(context, model.id)
                                         selected = model.id
                                         selectedFile = candidate.path
-                                        status = "Đã chọn file ${candidate.path}. Chưa tải file."
+                                        selectedFileSize = candidate.sizeBytes
+                                        selectedFileSha = candidate.sha256.orEmpty()
+                                        status = "Đã chọn file ${candidate.path}. Sẵn sàng tải nếu có SHA-256."
+                                        downloadStatus = "Chưa tải file model."
+                                        downloadProgress = null
                                     }) {
                                         Text(if (selected == model.id && selectedFile == candidate.path) "Đã chọn" else "Chọn")
                                     }
