@@ -129,7 +129,7 @@ object HuggingFaceAuth {
         }
     }
 
-    suspend fun beginDeviceLogin(): HuggingFaceDeviceLogin = withContext(Dispatchers.IO) {
+    suspend fun beginDeviceLogin(context: Context): HuggingFaceDeviceLogin = withContext(Dispatchers.IO) {
         val clientId = configuredClientId(context)
         check(clientId.isNotBlank()) { "OVERMIND chưa được cấu hình Hugging Face OAuth Client ID." }
         val response = formPost(DEVICE_ENDPOINT, mapOf("client_id" to clientId))
