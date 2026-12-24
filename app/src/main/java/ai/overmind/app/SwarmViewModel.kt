@@ -398,7 +398,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
             chatMessages.add(
                 UserChatMessage(
                     id = 1L,
-                    text = "Xin chào! Tôi là Overmind, trợ lý trò chuyện của bạn. Hãy cấu hình API trong mục API để kết nối với model do bạn chọn. Phòng chat này độc lập với phòng làm việc của các agent.",
+                    text = "Xin chào! Tôi là OVERMIND. Bạn chỉ cần nói điều mình muốn làm. Tôi sẽ tự quyết định khi nào cần gọi đội agent, phối hợp công cụ được cấp và đưa kết quả trở lại cuộc trò chuyện. Hãy cấu hình API để bắt đầu.",
                     fromUser = false,
                     time = "BÂY GIỜ"
                 )
