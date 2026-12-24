@@ -39,6 +39,21 @@ object ModelInstallPolicy {
     ): Boolean = artifactVerified && runtimeAvailable && smokeTestPassed
 }
 
+/** Uses measured benchmark RAM, not model-name or download-count guesses. */
+object ModelRuntimePolicy {
+    fun canActivate(
+        state: ModelLifecycleState,
+        benchmark: ModelBenchmark?,
+        availableRamMb: Long,
+        safetyMarginMb: Long = 512L
+    ): Boolean {
+        if (state != ModelLifecycleState.VERIFIED || benchmark == null) return false
+        if (availableRamMb <= 0L || safetyMarginMb < 0L) return false
+        if (benchmark.peakRamMb <= 0L) return false
+        return benchmark.peakRamMb <= availableRamMb - safetyMarginMb
+    }
+}
+
 enum class ModelLifecycleState { DISCOVERED, DOWNLOADING, STAGED, VERIFIED, ACTIVE, RETIRED, DELETE_ELIGIBLE, DELETED, FAILED }
 
 data class ModelArtifact(
