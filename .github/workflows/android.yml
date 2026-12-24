@@ -1,10 +1,8 @@
 name: Android APK
 
 on:
-  # Temporary trigger for this requested APK build; revert after artifact upload.
-  push:
-    branches:
-      - feature/unified-chat-experience
+  # Builds are manual-only while implementation is in progress.
+  # This prevents every source commit from starting an APK build.
   workflow_dispatch:
 
 permissions:
