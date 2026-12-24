@@ -402,18 +402,12 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         // in the mission archive merely because the UI callback fired.
         val persistedTask = updated.firstOrNull { it.id == taskId } ?: return
         val historyIndex = missionHistory.indexOfFirst { it.outcome.missionId == missionId }
-        val previousIds = if (historyIndex >= 0) {
-            missionHistory[historyIndex].completedTaskIds
-        } else if (outcome?.missionId == missionId) {
-            completedTaskIds
-        } else {
-            emptySet()
-        }
-        val persistedIds = if (persistedTask.completed) {
-            previousIds + taskId
-        } else {
-            previousIds - taskId
-        }
+        // The task board is the source of truth for task-level completion. Rebuild
+        // the set from its persisted snapshot so an earlier interrupted archive
+        // update cannot silently drop another task's completed state.
+        val persistedIds = updated.asSequence()
+            .filter { it.approved && it.completed && !it.running }
+            .mapTo(mutableSetOf()) { it.id }
 
         if (outcome?.missionId == missionId) completedTaskIds = persistedIds
         MissionStore.updateTaskCompletion(appContext, missionId, persistedIds)
