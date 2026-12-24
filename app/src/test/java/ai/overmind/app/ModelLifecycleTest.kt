@@ -24,6 +24,42 @@ class ModelLifecycleTest {
         activeAgentCount = active
     )
 
+    @Test fun fileCatalogMatchesExactRequestedQuantization() {
+        val files = listOf(
+            HubModelFile("model-Q4_K_M.gguf", 4_000),
+            HubModelFile("model-Q5_K_M.gguf", 5_000),
+            HubModelFile("model-Q8_0.gguf", 8_000),
+            HubModelFile("README.md", 100)
+        )
+        assertEquals(
+            listOf("model-Q5_K_M.gguf"),
+            ModelFileCatalog.compatible(files, ModelInstallConfig(ModelEngine.LLAMA_CPP, ModelQuantization.Q5_K_M)).map { it.path }
+        )
+        assertEquals(
+            "model-Q4_K_M.gguf",
+            ModelFileCatalog.recommended(files, ModelInstallConfig(ModelEngine.LLAMA_CPP, ModelQuantization.Q4_K_M))?.path
+        )
+    }
+
+    @Test fun sourceCatalogOnlyReturnsModelWeightFiles() {
+        val files = listOf(
+            HubModelFile("model.safetensors", 1000),
+            HubModelFile("pytorch_model.bin", 2000),
+            HubModelFile("tokenizer.json", 300),
+            HubModelFile("README.md", 200)
+        )
+        assertEquals(
+            listOf("model.safetensors", "pytorch_model.bin"),
+            ModelFileCatalog.compatible(files, ModelInstallConfig(ModelEngine.SOURCE_FORMAT, ModelQuantization.NONE)).map { it.path }
+        )
+    }
+
+    @Test fun repoIdValidationRejectsTraversalAndMalformedNames() {
+        assertTrue(ModelFileCatalog.isValidRepoId("owner/model-name"))
+        assertFalse(ModelFileCatalog.isValidRepoId("../model"))
+        assertFalse(ModelFileCatalog.isValidRepoId("owner/model/extra"))
+    }
+
     @Test fun installConfigKeepsSourceFormatSeparateFromLlamaCpp() {
         val llama = ModelInstallConfig(ModelEngine.LLAMA_CPP, ModelQuantization.Q5_K_M)
         val source = ModelInstallConfig(ModelEngine.SOURCE_FORMAT, ModelQuantization.NONE)
