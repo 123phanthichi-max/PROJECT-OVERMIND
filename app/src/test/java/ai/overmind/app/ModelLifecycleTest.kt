@@ -143,6 +143,34 @@ class ModelLifecycleTest {
         assertFalse(ModelDownloadPolicy.mayMarkComplete(false, true))
     }
 
+
+    @Test fun modelLibraryOnlyListsFilesWithValidManifestAndMatchingSize() {
+        assertTrue(ModelLibraryPolicy.canExposeAsVerified(true, true, true))
+        assertFalse(ModelLibraryPolicy.canExposeAsVerified(false, true, true))
+        assertFalse(ModelLibraryPolicy.canExposeAsVerified(true, false, true))
+        assertFalse(ModelLibraryPolicy.canExposeAsVerified(true, true, false))
+    }
+
+    @Test fun pinningAndDeletionPolicyProtectsSavedModels() {
+        val entry = ModelLibraryEntry(
+            repoId = "org/model",
+            revision = "main",
+            filename = "model.gguf",
+            relativePath = "org_model/model.gguf",
+            sizeBytes = 100,
+            sha256 = hash,
+            engine = ModelEngine.LLAMA_CPP,
+            quantization = ModelQuantization.Q4_K_M,
+            verifiedAtEpochMs = 1,
+            isPinned = false
+        )
+        assertTrue(ModelLibraryPolicy.canPin(entry))
+        assertFalse(ModelLibraryPolicy.canDelete(true, 0, true))
+        assertFalse(ModelLibraryPolicy.canDelete(false, 1, true))
+        assertFalse(ModelLibraryPolicy.canDelete(false, 0, false))
+        assertTrue(ModelLibraryPolicy.canDelete(false, 0, true))
+    }
+
     private fun ModelTransferManifest.nextChunkIndex(): Int? =
         ModelTransferPolicy.nextChunk(this)?.index
 }
