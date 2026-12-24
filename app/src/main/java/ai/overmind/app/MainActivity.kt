@@ -1652,7 +1652,6 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             .fillMaxSize()
             .padding(padding)
             .imePadding()
-            .background(Ink)
     ) {
         ChatTopBar(onNewChat = viewModel::startNewUserChat)
         HorizontalDivider(color = Color(0xFF202B3E), thickness = 1.dp)
@@ -1686,7 +1685,7 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
 private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
     val messages = viewModel.busMessages
     Column(
-        modifier = Modifier.fillMaxSize().padding(padding).background(Ink)
+        modifier = Modifier.fillMaxSize().padding(padding)
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
