@@ -1471,6 +1471,10 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
         roles.forEach { (role, label, accent) ->
             val tools = buildList {
                 addAll(commonTools)
+                if (role == "commander") add(Triple("commander.plan.create", "Tạo kế hoạch", "Lưu mục tiêu, các bước và tiêu chí nghiệm thu vào Workspace."))
+                if (role == "commander") add(Triple("commander.checklist.create", "Tạo checklist", "Tạo danh sách công việc có thể đánh dấu hoàn thành."))
+                if (role == "commander") add(Triple("commander.risk.create", "Tạo sổ rủi ro", "Ghi lại rủi ro, tác động và biện pháp giảm thiểu."))
+                if (role == "commander") add(Triple("commander.handoff.create", "Tạo bàn giao", "Lưu bối cảnh và hành động tiếp theo cho agent nhận việc."))
                 if (role == "builder") add(Triple("workspace.write", "Tạo tệp mới", "Builder chỉ được tạo tệp mới, không ghi đè tệp cũ."))
                 if (role == "builder") add(Triple("workspace.append", "Bổ sung vào tệp", "Builder được nối nội dung vào tệp đã có, không thay thế nội dung cũ."))
                 if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
