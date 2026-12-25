@@ -16,15 +16,24 @@ data class LocalLlamaLoadResult(
 object LlamaCppRuntime {
     @Volatile private var loadedRelativePath: String? = null
     @Volatile private var loadedModelId: String? = null
+    @Volatile private var nativeLoadError: String? = null
 
-    init { System.loadLibrary("overmind_llama") }
+    init {
+        runCatching { System.loadLibrary("overmind_llama") }
+            .onFailure { nativeLoadError = it.message ?: "Không nạp được thư viện JNI." }
+    }
+
+    fun isAvailable(): Boolean = nativeLoadError == null
 
     private external fun nativeVersion(): String
     private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int): String
     private external fun nativeGenerate(prompt: String, maxTokens: Int): String
     private external fun nativeRelease()
 
-    fun version(): String = nativeVersion()
+    fun version(): String {
+        check(isAvailable()) { nativeLoadError ?: "llama.cpp chưa sẵn sàng." }
+        return nativeVersion()
+    }
 
     suspend fun load(
         context: Context,
@@ -32,6 +41,7 @@ object LlamaCppRuntime {
         contextSize: Int = 1024,
         threads: Int = 2
     ): LocalLlamaLoadResult = withContext(Dispatchers.IO) {
+        check(isAvailable()) { nativeLoadError ?: "llama.cpp chưa sẵn sàng." }
         require(entry.engine == ModelEngine.LLAMA_CPP && entry.filename.endsWith(".gguf", true)) {
             "Runtime llama.cpp chỉ nhận file GGUF."
         }
@@ -64,6 +74,7 @@ object LlamaCppRuntime {
     }
 
     suspend fun generate(prompt: String, maxTokens: Int = 128): String = withContext(Dispatchers.IO) {
+        check(isAvailable()) { nativeLoadError ?: "llama.cpp chưa sẵn sàng." }
         require(loadedRelativePath != null) { "Chưa nạp model llama.cpp." }
         require(prompt.isNotBlank() && prompt.length <= 24_000) { "Prompt trống hoặc quá dài." }
         nativeGenerate(prompt, LlamaCppRuntimePolicy.generationLimit(maxTokens))
@@ -72,6 +83,7 @@ object LlamaCppRuntime {
     fun loadedModel(): String? = loadedModelId
 
     fun unload() {
+        if (!isAvailable()) return
         nativeRelease()
         loadedRelativePath = null
         loadedModelId = null
