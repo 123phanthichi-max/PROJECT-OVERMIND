@@ -493,7 +493,7 @@ object AgentOrchestrator {
             "Critic" -> "critic"
             else -> error("Vai trò agent không hợp lệ.")
         }
-        val hybridProfile = HybridAgentEngine.classify("$taskTitle\n$mission")
+        val hybridProfile = HybridAgentEngine.classify(taskTitle)
         val route = AgentRouteStore.get(context, hybridProfile.preferredRole)
         val inbox = withContext(Dispatchers.IO) {
             AgentMessageBus.messages(context, missionId)
