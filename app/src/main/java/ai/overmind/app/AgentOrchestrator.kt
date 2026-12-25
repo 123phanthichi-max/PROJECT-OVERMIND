@@ -118,7 +118,7 @@ object AgentOrchestrator {
                 )
             )
             return try {
-                val toolAwarePrompt = systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
+                val toolAwarePrompt = AgentIdentityBoundary.apply(systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole))
                 val firstOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to agentInput),
@@ -510,7 +510,7 @@ object AgentOrchestrator {
                 Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
                 chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
                 Trả lời bằng tiếng Việt, nêu kết quả, giới hạn và bước tiếp theo.
-            """.trimIndent() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
+            """.trimIndent() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole))
 
             val firstOutput = ApiCompatibleClient.chat(
                 context = context,
