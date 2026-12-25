@@ -49,7 +49,8 @@ object HybridAgentEngine {
     )
     private val buildTerms = listOf(
         "sửa code", "sua code", "viết code", "viet code", "lập trình", "lap trinh",
-        "triển khai", "trien khai", "tạo file", "tao file", "repo", "project", "dự án", "du an"
+        "triển khai", "trien khai", "tạo file", "tao file", "sửa file", "sua file",
+        "cập nhật code", "cap nhat code", "chỉnh sửa", "chinh sua", "build app", "biên dịch", "bien dich", "repo"
     )
     private val researchTerms = listOf(
         "nghiên cứu", "nghien cuu", "tìm hiểu", "tim hieu", "so sánh", "so sanh",
