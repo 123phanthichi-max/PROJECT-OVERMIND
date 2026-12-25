@@ -623,7 +623,7 @@ private fun ModelIntelligencePanel() {
                 Text(result.classification.displayName, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("Kiến trúc: ${result.architectures.ifEmpty { listOf("Chưa xác định") }.joinToString()}", fontSize = 12.sp)
                 Text("Template suy luận: ${if (result.thinkingTemplateDetected) "Có dấu hiệu hỗ trợ" else "Chưa phát hiện"}", fontSize = 12.sp)
-                Text("GGUF: ${if (result.hasGgufTag) "Có tag GGUF" else "Chưa xác nhận"}", fontSize = 12.sp)
+                Text("GGUF: ${if (result.hasGgufTag) "Có dấu hiệu tệp/tag GGUF" else "Chưa xác nhận"}", fontSize = 12.sp)
                 result.evidence.forEach { Text("• $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(result.warning, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
             }
