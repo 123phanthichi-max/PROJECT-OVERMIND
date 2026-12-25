@@ -37,3 +37,10 @@ The Android debug APK is built by the GitHub Actions workflow in .github/workflo
 - Keep provider API keys in the Android Keystore-backed vault. Never commit API keys or put them in public repository files.
 - InstaBox remains available for browser, terminal and workspace tools; it is not an inference runtime in this API-first configuration.
 - Hugging Face OAuth is used for Hub account access and metadata. It is not itself an inference API key or a source of unlimited inference compute.
+
+
+## Credit and deployment boundaries
+
+The current CR meter is a local demo balance stored on-device. It is not a server-authoritative account ledger, payment system, or anti-tamper billing system. Do not represent it as real purchased credit. A real ledger requires a user identity/authentication provider and a billing/top-up policy.
+
+The InstaBox pairing Worker is source-complete and covered by unit tests, but it is not deployed by GitHub Actions. Deployment requires an authorized Cloudflare account. Browser/computer-use API access is separate from the terminal bridge. The debug APK is built as a CI artifact after Android unit tests pass; it is not a signed production release.
