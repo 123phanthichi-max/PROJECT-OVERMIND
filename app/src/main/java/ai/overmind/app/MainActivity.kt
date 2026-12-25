@@ -591,7 +591,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
                         Icon(Icons.Rounded.ExpandMore, null, tint = Violet)
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        ApiProviders.all.forEach { option ->
+                        ApiProviders.all.filter { it.id != "llama_cpp" }.forEach { option ->
                             DropdownMenuItem(
                                 text = { Text(option.label) },
                                 onClick = {
