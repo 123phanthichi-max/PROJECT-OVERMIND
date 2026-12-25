@@ -87,16 +87,19 @@ fun TerminalScreen(padding: PaddingValues, onOpenRoom: () -> Unit = {}) {
     val history = remember { mutableStateListOf<TerminalCommandResult>() }
 
     suspend fun checkMachine() {
-        if (!InstaBoxConfigStore.hasApiKey(context) || InstaBoxConfigStore.machineId(context).isBlank()) {
-            machineState = "Chưa cấu hình InstaBox"
-            statusMessage = "Mở API Settings để lưu Machine ID và API key. API key được mã hóa bằng Android Keystore."
+        if (!InstaBoxPairingStore.isPaired(context)) {
+            machineState = "Chưa ghép đôi InstaBox"
+            statusMessage = "Mở thẻ InstaBox Pairing, tạo mã và chạy lệnh bridge trong Terminal."
             return
         }
         busy = true
         try {
-            val result = InstaBoxClient.machineStatus(context)
-            machineState = if (result.success) "Đã kết nối" else "Không kết nối được"
-            statusMessage = result.summary
+            val result = InstaBoxPairingClient.status(context)
+            machineState = if (result.claimed) "Bridge đã ghép đôi" else "Đang chờ Terminal nhận mã"
+            statusMessage = if (result.claimed) "Bridge đã đăng ký. Hãy giữ cửa sổ Terminal đang chạy để nhận lệnh." else "Mã ghép đôi chưa được nhận."
+        } catch (error: Exception) {
+            machineState = "Mất kết nối relay"
+            statusMessage = error.message ?: "Không thể kiểm tra bridge."
         } finally {
             busy = false
         }
@@ -192,7 +195,7 @@ fun TerminalScreen(padding: PaddingValues, onOpenRoom: () -> Unit = {}) {
                     }
                 }
             },
-            enabled = !busy && InstaBoxConfigStore.hasApiKey(context) && InstaBoxConfigStore.machineId(context).isNotBlank(),
+            enabled = !busy && InstaBoxPairingStore.isPaired(context),
             modifier = Modifier.fillMaxWidth()
         ) {
             if (busy) CircularProgressIndicator() else Text("Chạy lệnh")
