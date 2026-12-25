@@ -837,9 +837,9 @@ internal object InstaBoxClient {
     }
 
     internal fun validateWatchBounds(durationSeconds: Int, intervalSeconds: Int) {
-        require(durationSeconds in 15..180) { "Watch Loop chỉ chạy 15-180 giây mỗi lượt." }
-        require(intervalSeconds in 15..60 && intervalSeconds <= durationSeconds) {
-            "Khoảng theo dõi phải từ 15-60 giây và không vượt thời lượng."
+        require(durationSeconds in 5..180) { "Watch Loop chỉ chạy 5-180 giây mỗi lượt." }
+        require(intervalSeconds in 1..5 && intervalSeconds <= durationSeconds) {
+            "Chu kỳ quan sát phải từ 1-5 giây và không vượt thời lượng."
         }
     }
 
@@ -847,6 +847,8 @@ internal object InstaBoxClient {
         context: Context,
         durationSeconds: Int,
         intervalSeconds: Int,
+        pid: Int,
+        windowId: Int,
         onObservation: suspend (String) -> Unit = {}
     ): InstaBoxToolOutput = withContext(Dispatchers.IO) {
         try {
@@ -855,32 +857,39 @@ internal object InstaBoxClient {
             if (machine.optString("state") != "running") {
                 return@withContext InstaBoxToolOutput(false, "VM không ở trạng thái running. Watch Loop không tự đánh thức VM.")
             }
+            validateBrowserWindow(context, pid, windowId)
             val observations = mutableListOf<String>()
             val deadline = System.currentTimeMillis() + durationSeconds * 1000L
+            val startedAt = System.currentTimeMillis()
             while (System.currentTimeMillis() < deadline) {
                 val current = getMachine(context)
                 if (current.optString("state") != "running") {
                     observations.add("Dừng theo dõi: VM đã rời trạng thái running.")
                     break
                 }
-                val result = computerUseRequest(
-                    context, "tools/call",
-                    JSONObject().put("name", "list_windows").put("arguments", JSONObject()),
-                    60
-                )
-                val content = result.optJSONArray("content") ?: JSONArray()
-                val text = (0 until content.length()).mapNotNull { content.optJSONObject(it) }
-                    .filter { it.optString("type") == "text" }
-                    .joinToString(" ") { it.optString("text") }
-                    .take(700)
-                val observation = "T+${(System.currentTimeMillis() - (deadline - durationSeconds * 1000L)) / 1000}s: ${text.ifBlank { "Không có thông tin cửa sổ." }}"
+                val cycleStarted = System.currentTimeMillis()
+                val args = JSONObject()
+                    .put("pid", pid)
+                    .put("window_id", windowId)
+                    .put("steps", JSONArray().put(
+                        JSONObject().put("tool", "get_window_state").put("args", JSONObject())
+                    ))
+                val captured = browserCall(context, "run_steps", args)
+                val elapsed = (cycleStarted - startedAt) / 1000
+                val observation = "T+$elapsed s · \${captured.summary.take(1800)}"
                 observations.add(observation)
                 onObservation(observation)
-                if (observations.size >= 12) break
+                if (observations.size >= 180) break
                 val remaining = deadline - System.currentTimeMillis()
-                if (remaining > 0) delay(minOf(intervalSeconds * 1000L, remaining))
+                val cycleElapsed = System.currentTimeMillis() - cycleStarted
+                val waitMs = intervalSeconds * 1000L - cycleElapsed
+                if (remaining > 0 && waitMs > 0) delay(minOf(waitMs, remaining))
             }
-            InstaBoxToolOutput(true, "Browser Watch Loop đã kết thúc. ${observations.size} quan sát.\n" + observations.joinToString("\n"))
+            InstaBoxToolOutput(
+                true,
+                "Desktop visual watch đã kết thúc. \${observations.size} frame/quan sát; chu kỳ tối đa 1 FPS, không lưu ảnh thô.\\n" +
+                    observations.joinToString("\\n")
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
