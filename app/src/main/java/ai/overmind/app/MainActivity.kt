@@ -187,7 +187,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                             Tab.Settings -> ApiSettingsScreen(padding, swarmViewModel)
                             Tab.Access -> PermissionCenterScreen(padding)
                             Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
-                            Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
+                            Tab.Terminal -> TerminalScreen(padding)
                             Tab.Workspace -> WorkspaceScreen(padding)
                             Tab.Models -> ModelHubScreen(padding)
                         }

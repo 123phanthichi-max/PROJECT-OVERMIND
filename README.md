@@ -21,7 +21,7 @@ The file is stored in the app-private storage on this device, but saved facts ar
 Agents can only request tools exposed to their role and enabled in Permission Center. Workspace access is confined to the app-private workspace. Web tools access public HTTPS sources. There is no terminal tool or unrestricted device-file access. Tool output is treated as data, not instructions.
 
 ## Build
-The Android debug APK is built by the GitHub Actions workflow in .github/workflows/android.yml.
+The Android debug APK is built by the GitHub Actions workflow in .github/workflows/android.yml. The Terminal tab connects to the configured InstaBox machine and exposes a fixed allowlist of auditable commands; it is not an unrestricted shell.
 
 ## Behavioral identity
 
