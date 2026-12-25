@@ -137,6 +137,7 @@ object AgentOrchestrator {
                 )
                 var repeatedToolRequest = false
                 val executedRequestKeys = mutableSetOf<String>()
+                val browserTaskGuard = BrowserTaskGuard()
                 val reflexGate = VisionReflexGate()
                 while (AgentToolRegistry.hasToolRequest(currentOutput)) {
                     val requestKey = currentOutput.lineSequence()
@@ -149,6 +150,12 @@ object AgentOrchestrator {
                         repeatedToolRequest = true
                         currentOutput = "Đã dừng vòng tool vì model lặp lại cùng một yêu cầu. Hãy báo cáo trạng thái hiện tại thay vì thực thi lặp.\n\n" +
                             AgentToolRegistry.removeToolRequestLines(currentOutput)
+                        break
+                    }
+                    val browserDecision = browserTaskGuard.check(requestKey)
+                    if (!browserDecision.allowed) {
+                        repeatedToolRequest = true
+                        currentOutput = browserDecision.reason
                         break
                     }
                     val toolResult = withContext(Dispatchers.IO) {
@@ -555,6 +562,7 @@ object AgentOrchestrator {
             val history = mutableListOf("user" to input, "assistant" to firstOutput)
 
             val executedRequestKeys = mutableSetOf<String>()
+            val browserTaskGuard = BrowserTaskGuard()
             val reflexGate = VisionReflexGate()
             while (AgentToolRegistry.hasToolRequest(currentOutput)) {
                 val requestKey = currentOutput.lineSequence()
@@ -567,6 +575,12 @@ object AgentOrchestrator {
                     val partial = AgentToolRegistry.removeToolRequestLines(currentOutput).take(3000)
                     publish(assignee, "Commander", "Task dừng vì model lặp lại cùng yêu cầu tool.\n$partial")
                     error("Đã dừng vòng tool lặp để tránh thực thi trùng.")
+                }
+                val browserDecision = browserTaskGuard.check(requestKey)
+                if (!browserDecision.allowed) {
+                    val stopMessage = browserDecision.reason
+                    publish(assignee, "Commander", stopMessage)
+                    error(stopMessage)
                 }
                 val toolResult = withContext(Dispatchers.IO) {
                     AgentToolRegistry.executeRequested(context, routeRole, currentOutput) { progress ->
