@@ -273,3 +273,26 @@ class ModelIntelligenceAnalyzerTest {
         assertTrue(result.hasGgufTag)
     }
 }
+
+ 
+class ReasoningBenchmarkPolicyTest {
+    @Test fun extractsAnswerMarkerFromModelOutput() {
+        assertEquals("42", ReasoningBenchmarkPolicy.extractAnswer("Let me calculate.\nANSWER: 42"))
+        assertEquals("NO", ReasoningBenchmarkPolicy.extractAnswer("ANSWER: no."))
+    }
+
+    @Test fun missingAnswerMarkerIsNotCountedAsCorrect() {
+        assertEquals("", ReasoningBenchmarkPolicy.extractAnswer("The answer is 42."))
+        assertEquals(false, ReasoningBenchmarkPolicy.isCorrect("", "42"))
+    }
+
+    @Test fun answerComparisonIgnoresCaseAndWhitespaceOnly() {
+        assertEquals(true, ReasoningBenchmarkPolicy.isCorrect(" yes ", "YES"))
+        assertEquals(false, ReasoningBenchmarkPolicy.isCorrect("forty two", "42"))
+    }
+
+    @Test fun benchmarkContainsFourDeterministicCases() {
+        assertEquals(4, ReasoningBenchmarkPolicy.cases.size)
+        assertEquals(listOf("19", "NO", "42", "16:25"), ReasoningBenchmarkPolicy.cases.map { it.expectedAnswer })
+    }
+}
