@@ -30,10 +30,11 @@ object ToolPermissionStore {
             "workspace.split_file", "workspace.create_template", "workspace.extract_code", "workspace.sort_lines",
             "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines",
             "workspace.filter_lines", "workspace.backup", "workspace.remove_blank_lines" -> false
-            "workspace.info", "workspace.stats", "workspace.format_text", "workspace.find_once",
+            "workspace.info", "workspace.stats", "workspace.find_once",
             "workspace.count_matches", "workspace.toc", "workspace.validate_markdown",
             "workspace.heading_outline", "workspace.extract_links", "workspace.word_frequency",
             "workspace.compare_files" -> role == "builder"
+            "workspace.format_text" -> false
             "workspace.delete" -> false
             "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
             "web.search", "web.open" -> false
