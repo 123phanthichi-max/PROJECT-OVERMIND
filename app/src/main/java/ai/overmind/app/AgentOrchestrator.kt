@@ -503,14 +503,16 @@ object AgentOrchestrator {
         onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Agent đang thực thi task đã duyệt."))
 
         return try {
-            val systemPrompt = """
-                Bạn là $assignee trong PROJECT-OVERMIND.
-                Bạn được Orchestrator giao một task đã được người dùng phê duyệt. Hãy tập trung hoàn thành
-                đúng task này, sử dụng ngữ cảnh nhiệm vụ và MESSAGE BUS INBOX.
-                Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
-                chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
-                Trả lời bằng tiếng Việt, nêu kết quả, giới hạn và bước tiếp theo.
-            """.trimIndent() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole))
+            val systemPrompt = AgentIdentityBoundary.apply(
+                """
+                    Bạn là $assignee trong PROJECT-OVERMIND.
+                    Bạn được Orchestrator giao một task đã được người dùng phê duyệt. Hãy tập trung hoàn thành
+                    đúng task này, sử dụng ngữ cảnh nhiệm vụ và MESSAGE BUS INBOX.
+                    Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
+                    chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
+                    Trả lời bằng tiếng Việt, nêu kết quả, giới hạn và bước tiếp theo.
+                """.trimIndent() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
+            )
 
             val firstOutput = ApiCompatibleClient.chat(
                 context = context,
