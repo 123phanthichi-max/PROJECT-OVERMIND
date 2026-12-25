@@ -295,4 +295,12 @@ class ReasoningBenchmarkPolicyTest {
         assertEquals(4, ReasoningBenchmarkPolicy.cases.size)
         assertEquals(listOf("19", "NO", "42", "16:25"), ReasoningBenchmarkPolicy.cases.map { it.expectedAnswer })
     }
+
+    @Test fun existingCompletedArtifactIsReusedOnlyWhenChecksumMatches() {
+        val digest = "a".repeat(64)
+        val other = "b".repeat(64)
+        assertTrue(ModelDownloadPolicy.mayReuseExisting(digest, digest.uppercase()))
+        assertFalse(ModelDownloadPolicy.mayReuseExisting(digest, other))
+        assertFalse(ModelDownloadPolicy.mayReuseExisting("invalid", digest))
+    }
 }

@@ -119,8 +119,21 @@ object ModelDownloadManager {
                 "SHA-256 không khớp. File vẫn được giữ trong staging."
             }
             if (completed.exists()) {
-                ModelLibraryStore.invalidate(completed)
-                check(completed.delete()) { "Không thể thay thế model cũ đã tải." }
+                val existingSha = sha256(completed)
+                require(ModelDownloadPolicy.mayReuseExisting(existingSha, actualSha)) {
+                    "Đã có model cùng đường dẫn nhưng nội dung khác. File cũ được giữ nguyên; hãy chọn revision hoặc tên file khác."
+                }
+                partial.delete()
+                ModelLibraryStore.registerVerified(
+                    context = context,
+                    repoId = repoId,
+                    revision = revision,
+                    filename = filename,
+                    file = completed,
+                    sizeBytes = actualSize,
+                    sha256 = actualSha
+                )
+                return@withContext ModelDownloadResult(completed, actualSize, actualSha, resumedFrom)
             }
             check(partial.renameTo(completed)) {
                 "Không thể chuyển file đã xác minh sang thư mục hoàn tất."
@@ -203,4 +216,7 @@ object ModelDownloadPolicy {
         existingBytes > 0L && httpStatus == 206
     fun mayMarkComplete(sizeMatches: Boolean, checksumMatches: Boolean): Boolean =
         sizeMatches && checksumMatches
+    fun mayReuseExisting(existingSha256: String, verifiedSha256: String): Boolean =
+        isSha256(existingSha256) && isSha256(verifiedSha256) &&
+            existingSha256.equals(verifiedSha256, ignoreCase = true)
 }
