@@ -95,8 +95,8 @@ fun TerminalScreen(padding: PaddingValues, onOpenRoom: () -> Unit = {}) {
         busy = true
         try {
             val result = InstaBoxPairingClient.status(context)
-            machineState = if (result.claimed) "Bridge đã ghép đôi" else "Đang chờ Terminal nhận mã"
-            statusMessage = if (result.claimed) "Bridge đã đăng ký. Hãy giữ cửa sổ Terminal đang chạy để nhận lệnh." else "Mã ghép đôi chưa được nhận."
+            machineState = if (result.online) "Bridge đang hoạt động" else if (result.claimed) "Bridge đang ngoại tuyến" else "Đang chờ Terminal nhận mã"
+            statusMessage = if (result.online) "Bridge đang nhận lệnh. Giữ cửa sổ Terminal mở." else if (result.claimed) "Đã ghép đôi, nhưng tiến trình bridge không gửi heartbeat gần đây." else "Mã ghép đôi chưa được nhận."
         } catch (error: Exception) {
             machineState = "Mất kết nối relay"
             statusMessage = error.message ?: "Không thể kiểm tra bridge."
