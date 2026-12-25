@@ -367,27 +367,19 @@ internal object InstaBoxClient {
 
     suspend fun testConnection(context: Context): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val machine = getMachine(context)
-            val state = machine.optString("state", "unknown")
-            val name = machine.optString("name", "InstaBox machine")
-            "Kết nối InstaBox thành công · $name · trạng thái: $state · ID: ${machine.optString("id", InstaBoxConfigStore.machineId(context))}"
+            val status = InstaBoxPairingClient.status(context)
+            require(status.claimed) { "Bridge chưa nhận mã ghép đôi. Hãy chạy lệnh trong InstaBox Terminal." }
+            "InstaBox bridge đã ghép đôi · lastSeenAt=${status.lastSeenAt ?: "unknown"}"
         }
     }
 
     suspend fun machineStatus(context: Context): InstaBoxToolOutput = withContext(Dispatchers.IO) {
         try {
-            val machine = getMachine(context)
-            val id = machine.optString("id", InstaBoxConfigStore.machineId(context))
-            val name = machine.optString("name", "unnamed")
-            val state = machine.optString("state", "unknown")
-            val spec = machine.optJSONObject("spec")
-            val cpu = spec?.optInt("vcpus", 0) ?: 0
-            val memory = spec?.optInt("mem_mib", 0) ?: 0
+            val status = InstaBoxPairingClient.status(context)
             InstaBoxToolOutput(
-                success = true,
-                summary = "Machine $name ($id) · state=$state · ready=${machine.optBoolean("ready", false)}" +
-                    (if (cpu > 0) " · CPU=$cpu vCPU" else "") +
-                    (if (memory > 0) " · RAM=${memory / 1024.0} GiB" else "")
+                success = status.claimed,
+                summary = if (status.claimed) "InstaBox bridge connected · lastSeenAt=${status.lastSeenAt ?: "unknown"}"
+                    else "Pairing code created; waiting for the InstaBox terminal bridge."
             )
         } catch (error: Exception) {
             InstaBoxToolOutput(false, safeError(error))
@@ -412,32 +404,14 @@ internal object InstaBoxClient {
             require(maxOutputChars in MAX_OUTPUT_CHARS..(2 * 1024 * 1024)) {
                 "Giới hạn output không hợp lệ."
             }
-            val body = JSONObject()
-                .put("argv", JSONArray(safeArgv))
-                .put("cwd", safeCwd)
-                .put("timeout", timeoutSeconds)
-            if (stdin != null) body.put("stdin", stdin)
-            val response = request(
-                context,
-                "POST",
-                "/v1/machines/${machineId(context)}/exec",
-                body,
-                timeoutSeconds + 20
+            return@withContext InstaBoxPairingClient.execute(
+                context = context,
+                argv = safeArgv,
+                cwd = safeCwd,
+                timeoutSeconds = timeoutSeconds,
+                stdin = stdin,
+                maxOutputChars = maxOutputChars
             )
-            val stdout = response.optString("stdout").take(maxOutputChars)
-            val stderr = response.optString("stderr").take(maxOutputChars)
-            val exitCode = response.optInt("exit_code", -1)
-            val timedOut = response.optBoolean("timed_out", false)
-            val truncated = response.optBoolean("truncated", false)
-            val output = buildString {
-                append("exit_code=$exitCode")
-                if (timedOut) append(" · timed_out=true")
-                if (truncated) append(" · output_truncated=true")
-                if (stdout.isNotBlank()) append("\nSTDOUT:\n").append(stdout)
-                if (stderr.isNotBlank()) append("\nSTDERR:\n").append(stderr)
-                if (stdout.isBlank() && stderr.isBlank()) append("\nKhông có output.")
-            }
-            InstaBoxToolOutput(exitCode == 0 && !timedOut && !truncated, output)
         } catch (error: Exception) {
             InstaBoxToolOutput(false, safeError(error))
         }
