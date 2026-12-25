@@ -86,8 +86,24 @@ Java_ai_overmind_app_LlamaCppRuntime_nativeGenerate(
         throw_state(env, "Chưa nạp model llama.cpp.");
         return nullptr;
     }
+    const char * chat_template = llama_model_chat_template(g_model, nullptr);
+    std::string formatted_prompt = prompt;
+    if (chat_template && chat_template[0] != '\\0') {
+        llama_chat_message message = {"user", prompt};
+        const int32_t template_size = llama_chat_apply_template(
+            chat_template, &message, 1, true, nullptr, 0);
+        if (template_size > 0 && template_size < 96 * 1024) {
+            std::vector<char> formatted(static_cast<size_t>(template_size) + 1);
+            const int32_t written = llama_chat_apply_template(
+                chat_template, &message, 1, true, formatted.data(), static_cast<int32_t>(formatted.size()));
+            if (written > 0 && written < static_cast<int32_t>(formatted.size())) {
+                formatted_prompt.assign(formatted.data(), static_cast<size_t>(written));
+            }
+        }
+    }
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
-    const int32_t required = llama_tokenize(vocab, prompt, static_cast<int32_t>(strlen(prompt)),
+    const int32_t required = llama_tokenize(vocab, formatted_prompt.c_str(),
+                                            static_cast<int32_t>(formatted_prompt.size()),
                                             nullptr, 0, true, true);
     if (required == INT32_MIN || required >= 4096) {
         env->ReleaseStringUTFChars(prompt_value, prompt);
@@ -95,7 +111,7 @@ Java_ai_overmind_app_LlamaCppRuntime_nativeGenerate(
         return nullptr;
     }
     std::vector<llama_token> tokens(static_cast<size_t>(-required));
-    const int32_t token_count = llama_tokenize(vocab, prompt, static_cast<int32_t>(strlen(prompt)),
+    const int32_t token_count = llama_tokenize(vocab, formatted_prompt.c_str(), static_cast<int32_t>(formatted_prompt.size()),
                                                tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     env->ReleaseStringUTFChars(prompt_value, prompt);
     if (token_count <= 0 || token_count > 512) {
