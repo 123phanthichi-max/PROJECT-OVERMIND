@@ -163,3 +163,12 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Classifies only as a reasoning candidate, template-only thinking support, general-chat unverified, or unknown. It records evidence such as reasoning tags/card language, chat-template markers, architecture and GGUF presence.
 - Explicitly warns that metadata and template markers do not prove trained reasoning ability. A future runtime benchmark must test actual outputs before promoting a model.
 - Does not convert, quantize, upload, or alter model weights. Those operations remain gated on converter support, license review, and available RAM/disk.
+
+
+## Added: Runtime reasoning smoke benchmark
+
+- Adds four deterministic short tasks (multi-step arithmetic, logical entailment, number sequence and time arithmetic) against the configured OpenAI-compatible Inference Router endpoint.
+- Requests a strict `ANSWER:` line and scores exact normalized answers; missing answer markers are counted incorrect rather than guessed.
+- Shows per-task result, model ID and overall score in Model Hub. This is a small smoke benchmark, not a general intelligence rating or proof of chain-of-thought quality.
+- Does not expose or request private chain-of-thought. It evaluates final answers only.
+- Requires the user to configure and probe an inference endpoint first. It sends four short requests sequentially with bounded response sizes and timeouts.
