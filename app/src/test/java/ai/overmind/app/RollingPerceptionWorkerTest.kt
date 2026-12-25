@@ -31,6 +31,6 @@ class RollingPerceptionWorkerTest {
             intervalMs = 1000L
         )
         assertTrue(worker.snapshot().hasFrame.not())
-        scope.coroutineContext[SupervisorJob]?.cancel()
+        scope.coroutineContext[Job]?.cancel()
     }
 }
