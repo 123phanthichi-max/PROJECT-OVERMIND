@@ -1444,7 +1444,8 @@ private fun AgentRouteEditor(
     var menuExpanded by rememberSaveable(role) { mutableStateOf(false) }
     var saved by rememberSaveable(role) { mutableStateOf(false) }
     val provider = ApiProviders.byId(route.providerId)
-    val hasKey = ApiKeyVault.hasKey(context, route.providerId)
+    val localReady = route.providerId == "llama_cpp" && LlamaCppRuntime.loadedModel() == route.model
+    val hasKey = if (route.providerId == "llama_cpp") localReady else ApiKeyVault.hasKey(context, route.providerId)
 
     Surface(color = Panel, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1453,7 +1454,7 @@ private fun AgentRouteEditor(
                 Spacer(Modifier.width(8.dp))
                 Text(title, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                Text(if (hasKey) "KEY READY" else "KEY NEEDED", color = if (hasKey) Green else Color(0xFFFFB86B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text(if (route.providerId == "llama_cpp") { if (localReady) "MODEL LOADED" else "LOAD MODEL" } else { if (hasKey) "KEY READY" else "KEY NEEDED" }, color = if (hasKey) Green else Color(0xFFFFB86B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
             Box {
                 OutlinedButton(
@@ -1473,7 +1474,11 @@ private fun AgentRouteEditor(
                             onClick = {
                                 route = route.copy(
                                     providerId = option.id,
-                                    model = ApiConfigStore.modelFor(context, option.id)
+                                    model = if (option.id == "llama_cpp") {
+                                        ModelLibraryStore.list(context).firstOrNull { it.engine == ModelEngine.LLAMA_CPP }?.repoId.orEmpty()
+                                    } else {
+                                        ApiConfigStore.modelFor(context, option.id)
+                                    }
                                 )
                                 menuExpanded = false
                                 saved = false
@@ -1505,8 +1510,11 @@ private fun AgentRouteEditor(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (route.providerId == "custom") "Custom dùng endpoint trong API Settings."
-                    else "Key được lưu riêng theo provider trên thiết bị.",
+                    when (route.providerId) {
+                        "custom" -> "Custom dùng endpoint trong API Settings."
+                        "llama_cpp" -> "Chọn model GGUF đã nạp trong Model Hub. Model ID phải khớp repository ID."
+                        else -> "Key được lưu riêng theo provider trên thiết bị."
+                    },
                     color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f)
                 )
                 TextButton(
