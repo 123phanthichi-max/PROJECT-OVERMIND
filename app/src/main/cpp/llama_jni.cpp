@@ -105,7 +105,7 @@ Java_ai_overmind_app_LlamaCppRuntime_nativeGenerate(
     const int32_t required = llama_tokenize(vocab, formatted_prompt.c_str(),
                                             static_cast<int32_t>(formatted_prompt.size()),
                                             nullptr, 0, true, true);
-    if (required == INT32_MIN || required >= 4096) {
+    if (required == INT32_MIN || required >= 8192) {
         env->ReleaseStringUTFChars(prompt_value, prompt);
         throw_state(env, "Prompt quá dài.");
         return nullptr;
@@ -114,8 +114,8 @@ Java_ai_overmind_app_LlamaCppRuntime_nativeGenerate(
     const int32_t token_count = llama_tokenize(vocab, formatted_prompt.c_str(), static_cast<int32_t>(formatted_prompt.size()),
                                                tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     env->ReleaseStringUTFChars(prompt_value, prompt);
-    if (token_count <= 0 || token_count > 512) {
-        throw_state(env, "Prompt vượt giới hạn 512 token của bản runtime đầu tiên.");
+    if (token_count <= 0 || token_count > 2048) {
+        throw_state(env, "Prompt vượt giới hạn 2048 token của runtime local.");
         return nullptr;
     }
     if (static_cast<uint32_t>(token_count + 8) >= llama_n_ctx(g_context)) {
