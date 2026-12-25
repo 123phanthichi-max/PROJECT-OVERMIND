@@ -452,6 +452,32 @@ private fun InferenceRouterPanel(context: Context) {
 
 
 @Composable
+private fun BackgroundTransferStatus(context: Context, transferId: String) {
+    val workName = remember(transferId) { InstaBoxStagingWork.uniqueName(transferId) }
+    val workInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData(workName)
+        .observeAsState(initial = emptyList())
+    val info = workInfos.firstOrNull()
+    val state = info?.state
+    val progress = info?.progress
+    val total = progress?.getLong(InstaBoxStagingWork.KEY_TOTAL_BYTES, -1L) ?: -1L
+    val acknowledged = progress?.getLong(InstaBoxStagingWork.KEY_ACKNOWLEDGED_BYTES, 0L) ?: 0L
+    val chunks = progress?.getInt(InstaBoxStagingWork.KEY_CHUNKS_ACKNOWLEDGED, 0) ?: 0
+    val label = when (state) {
+        WorkInfo.State.ENQUEUED -> "Transfer nền đang chờ mạng / lịch Android."
+        WorkInfo.State.RUNNING -> "Transfer nền đang chạy · $chunks chunk · ${acknowledged / 1_000_000} / ${(total.coerceAtLeast(0)) / 1_000_000} MB."
+        WorkInfo.State.SUCCEEDED -> "Transfer nền hoàn tất và đã xác minh."
+        WorkInfo.State.FAILED -> "Transfer nền thất bại: ${info?.outputData?.getString(InstaBoxStagingWork.KEY_ERROR).orEmpty()}"
+        WorkInfo.State.CANCELLED -> "Transfer nền đã dừng. Các chunk đã xác nhận được giữ lại."
+        else -> "Chưa có transfer nền."
+    }
+    Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (state == WorkInfo.State.RUNNING || state == WorkInfo.State.ENQUEUED) {
+        TextButton(onClick = { InstaBoxStagingWork.cancel(context, transferId) }) { Text("Hủy transfer nền") }
+    }
+}
+
+@Composable
 private fun ModelTransferPanel(context: Context) {
     var entries by remember { mutableStateOf(ModelLibraryStore.list(context)) }
     var activeManifest by remember { mutableStateOf<InstaBoxStagingManifest?>(null) }
@@ -548,6 +574,38 @@ private fun ModelTransferPanel(context: Context) {
                         ) {
                             Text(if (busy && activeSourceSha == entry.sha256) "Tạm dừng transfer" else if (savedManifest?.isStagedOnInstaBox == true) "Đã staging" else if (savedManifest != null) "Tiếp tục transfer" else "Chuyển sang InstaBox")
                         }
+                        if (savedManifest != null) {
+                            BackgroundTransferStatus(context, savedManifest.transferId)
+                        }
+                        OutlinedButton(
+                            enabled = connected && !busy && savedManifest?.isStagedOnInstaBox != true,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val root = File(context.filesDir, "models/completed").canonicalFile
+                                        val source = File(root, entry.relativePath).canonicalFile
+                                        require(source.toPath().startsWith(root.toPath()) && source.isFile) {
+                                            "Không tìm thấy file model trong Model Library."
+                                        }
+                                        val manifest = withContext(Dispatchers.IO) {
+                                            savedId?.let { runCatching { InstaBoxStagingEngine.load(context, it) }.getOrNull() }
+                                                ?.takeIf { it.totalBytes == source.length() && it.wholeSha256.equals(entry.sha256, true) }
+                                                ?: InstaBoxStagingEngine.createManifest(context, source)
+                                        }
+                                        prefs.edit().putString(key, manifest.transferId).apply()
+                                        activeManifest = manifest
+                                        InstaBoxStagingWork.enqueue(context, manifest.transferId, entry.relativePath)
+                                        status = "Đã xếp transfer vào WorkManager. Tiến trình tiếp tục khi rời Model Hub; Android vẫn quyết định lịch chạy nền."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Không thể xếp transfer nền."
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
+                        ) { Text("Chạy transfer nền") }
                         if (savedManifest?.isStagedOnInstaBox == true) {
                             OutlinedButton(
                                 enabled = connected && !busy,
