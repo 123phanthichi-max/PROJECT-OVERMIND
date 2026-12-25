@@ -30,7 +30,8 @@ object ApiProviders {
         ApiProvider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
         ApiProvider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
         ApiProvider("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-        ApiProvider("custom", "Custom endpoint", "", "")
+        ApiProvider("custom", "Custom endpoint", "", ""),
+        ApiProvider("llama_cpp", "llama.cpp · On-device", "", "")
     )
 
     fun byId(id: String): ApiProvider = all.firstOrNull { it.id == id } ?: all.first()
@@ -214,11 +215,17 @@ object AgentRouteStore {
                 issues += "${labels[role]}: nhà cung cấp API không hợp lệ."
             }
             if (route.model.isBlank()) issues += "${labels[role]}: chưa nhập Model ID."
-            if (!ApiKeyVault.hasKey(context, route.providerId) && route.providerId != "custom") {
-                issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
-            }
-            if (!ApiCompatibleClient.isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, route.providerId))) {
-                issues += "${labels[role]}: API Base URL cần là HTTPS hợp lệ trong API Settings."
+            if (route.providerId == "llama_cpp") {
+                if (LlamaCppRuntime.loadedModel() != route.model) {
+                    issues += "${labels[role]}: hãy nạp model ${route.model} trong Model Hub trước."
+                }
+            } else {
+                if (!ApiKeyVault.hasKey(context, route.providerId) && route.providerId != "custom") {
+                    issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
+                }
+                if (!ApiCompatibleClient.isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, route.providerId))) {
+                    issues += "${labels[role]}: API Base URL cần là HTTPS hợp lệ trong API Settings."
+                }
             }
             issues
         }.distinct()
@@ -382,8 +389,11 @@ object ApiCompatibleClient {
             .distinct()
             .filter { ApiProviders.all.any { provider -> provider.id == it.providerId } }
             .filter { it.model.isNotBlank() }
-            .filter { ApiKeyVault.hasKey(context, it.providerId) ||
-                (it.providerId == "custom" && isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, "custom"))) }
+            .filter { candidate ->
+                candidate.providerId == "llama_cpp" ||
+                    ApiKeyVault.hasKey(context, candidate.providerId) ||
+                    (candidate.providerId == "custom" && isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, "custom")))
+            }
             .take(1 + 10)
         require(candidates.isNotEmpty()) {
             "Không có model khả dụng: hãy lưu API key cho model chính hoặc ít nhất một model dự phòng."
@@ -409,6 +419,12 @@ object ApiCompatibleClient {
         systemPrompt: String?,
         route: AgentModelRoute
     ): String {
+        if (route.providerId == "llama_cpp") {
+            require(LlamaCppRuntime.loadedModel() == route.model) {
+                "Model local ${route.model} chưa được nạp trong llama.cpp."
+            }
+            return LlamaCppRuntime.chat(systemPrompt, history)
+        }
         val providerId = route.providerId
         require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
         val key = ApiKeyVault.load(context, providerId)
