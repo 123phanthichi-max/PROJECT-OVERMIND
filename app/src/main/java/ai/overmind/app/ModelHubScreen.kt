@@ -655,8 +655,10 @@ private fun ModelIntelligencePanel() {
                 Text("KẾT QUẢ: ${result.correctCount}/${result.totalCount} đúng (${result.scorePercent}%)", fontWeight = FontWeight.Bold)
                 Text("Model: ${result.modelId}", fontSize = 11.sp)
                 result.items.forEach { item ->
+                    val mark = if (item.correct) "✓" else "✗"
+                    val actual = item.actualAnswer.ifBlank { "Không trả ANSWER" }
                     Text(
-                        "${if (item.correct) "✓" else "✗"} ${item.id}: ${item.actualAnswer.ifBlank { "Không trả ANSWER" }} (đáp án: ${item.expectedAnswer})",
+                        "$mark ${item.id}: $actual (đáp án: ${item.expectedAnswer})",
                         fontSize = 11.sp,
                         color = if (item.correct) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
