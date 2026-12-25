@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidRoomId, isValidPairingCode, validateMessage, validateMachineCommand, MachineHub } from "../src/index.mjs";
+import worker, { isValidRoomId, isValidPairingCode, validateMessage, validateMachineCommand, MachineHub, RoomHub } from "../src/index.mjs";
 
 test("validates safe 12-character room and pairing codes",()=>{assert.equal(isValidRoomId("ABCDEFGHJKLM"),true);assert.equal(isValidRoomId("ABCD1234EFGH"),false);assert.equal(isValidPairingCode("ABCDEFGHJKLM"),true);assert.equal(isValidPairingCode("short"),false);});
 test("validates bounded room messages",()=>{const m=validateMessage({sender:"Builder",recipient:"All",content:"Build report",clientMessageId:"msg_123"});assert.equal(m.sender,"Builder");assert.throws(()=>validateMessage({sender:"User",recipient:"All",content:"",clientMessageId:"x"}));assert.throws(()=>validateMessage({sender:"User",recipient:"All",content:"x".repeat(4001),clientMessageId:"x"}));});
@@ -47,4 +47,25 @@ test("MachineHub pairs once, authenticates separate tokens, and relays a command
   assert.equal(result.result.stdout,"clean");
   response=await hub.fetch(new Request("https://do/commands",{method:"POST",headers:{authorization:"Bearer "+appToken,"content-type":"application/json"},body:JSON.stringify({argv:["sh","-c","whoami"]})}));
   assert.equal(response.status,400);
+});
+
+test("Worker keeps room creation and machine pairing routes live",async()=>{
+  const machineState=new MemoryState(),roomState=new MemoryState();
+  const env={
+    MACHINES:{idFromName:()=> "machine",get:()=>({fetch:(input,init)=>new MachineHub(machineState).fetch(input instanceof Request?input:new Request(input,init))})},
+    ROOMS:{idFromName:()=> "room",get:()=>({fetch:(input,init)=>new RoomHub(roomState).fetch(input instanceof Request?input:new Request(input,init))})}
+  };
+  let response=await worker.fetch(new Request("https://relay/rooms",{method:"POST"}),env);
+  assert.equal(response.status,201);
+  assert.equal((await response.json()).roomId.length,12);
+  response=await worker.fetch(new Request("https://relay/pairings",{method:"POST"}),env);
+  assert.equal(response.status,201);
+  const pair=await response.json();
+  assert.equal(pair.pairingCode.length,12);
+  assert.equal(pair.appToken.length,64);
+  response=await worker.fetch(new Request("https://relay/machines/"+pair.pairingCode+"/status",{headers:{authorization:"Bearer "+pair.appToken}}),env);
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).claimed,false);
+  response=await worker.fetch(new Request("https://relay/pairings/"+pair.pairingCode+"/claim",{method:"POST"}),env);
+  assert.equal(response.status,200);
 });
