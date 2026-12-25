@@ -219,6 +219,29 @@ object AgentToolRegistry {
         """.trimIndent()
     }
 
+    /**
+     * Direct typed entry point for trusted local controllers such as the
+     * opt-in reflex engine. It deliberately reuses the same role, permission,
+     * credit, argument and runtime checks as model-requested tools.
+     */
+    suspend fun executeCall(
+        context: Context,
+        role: String,
+        toolName: String,
+        arguments: JSONObject,
+        onProgress: suspend (String) -> Unit = {}
+    ): AgentToolResult? {
+        val request = JSONObject()
+            .put("name", toolName)
+            .put("arguments", arguments)
+        return executeRequested(
+            context = context,
+            role = role,
+            modelOutput = "$MARKER${request}",
+            onProgress = onProgress
+        )
+    }
+
     suspend fun executeRequested(
         context: Context,
         role: String,
