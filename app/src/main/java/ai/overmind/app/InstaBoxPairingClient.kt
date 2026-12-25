@@ -30,7 +30,7 @@ object InstaBoxPairingStore {
     fun code(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CODE, "") ?: ""
 
-    fun isPaired(context: Context): Boolean = loadToken(context) != null
+    fun isPaired(context: Context): Boolean = runCatching { loadToken(context) != null }.getOrDefault(false)
 
     fun save(context: Context, code: String, token: String) {
         require(code.matches(Regex("^[A-HJ-NP-Z2-9]{12}$")))
@@ -58,6 +58,9 @@ object InstaBoxPairingStore {
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_CODE).remove(KEY_TOKEN).commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS)
+        }
     }
 
     private fun secretKey(): SecretKey {
@@ -80,13 +83,21 @@ internal object InstaBoxPairingClient {
     suspend fun createPairing(context: Context, rawRelayUrl: String): InstaBoxPairingSetup =
         withContext(Dispatchers.IO) {
             val relay = RoomRelayStore.validateBaseUrl(rawRelayUrl)
-            RoomRelayStore.saveBaseUrl(context, relay)
+            val oldCode = InstaBoxPairingStore.code(context)
+            val oldToken = runCatching { InstaBoxPairingStore.loadToken(context) }.getOrNull()
+            val oldRelay = runCatching { RoomRelayStore.validateBaseUrl(RoomRelayStore.baseUrl(context)) }.getOrNull()
+            if (oldCode.isNotBlank() && oldToken != null && oldRelay != null) {
+                runCatching {
+                    request(oldRelay, "POST", "/machines/$oldCode/disconnect", oldToken, JSONObject())
+                }
+            }
             val response = request(relay, "POST", "/pairings", null, null)
             val code = response.optString("pairingCode")
             val token = response.optString("appToken")
             require(code.matches(Regex("^[A-HJ-NP-Z2-9]{12}$"))) { "Relay trả mã ghép đôi không hợp lệ." }
             require(token.matches(Regex("^[a-f0-9]{64}$"))) { "Relay không trả app token hợp lệ." }
             InstaBoxPairingStore.save(context, code, token)
+            RoomRelayStore.saveBaseUrl(context, relay)
             val command = "python3 -c \"import urllib.request; exec(urllib.request.urlopen('$BRIDGE_SOURCE').read())\" -- --relay $relay --pair $code"
             InstaBoxPairingSetup(code, command, response.optLong("expiresAt"))
         }
