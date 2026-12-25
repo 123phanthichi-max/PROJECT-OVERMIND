@@ -650,11 +650,11 @@ private fun ModelIntelligencePanel() {
                 Text("Hãy cấu hình và kiểm tra inference endpoint trong Inference Router trước.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             benchmarkReport?.let { result ->
-                Text("KẾT QUẢ: \${result.correctCount}/\${result.totalCount} đúng (\${result.scorePercent}%)", fontWeight = FontWeight.Bold)
-                Text("Model: \${result.modelId}", fontSize = 11.sp)
+                Text("KẾT QUẢ: ${result.correctCount}/${result.totalCount} đúng (${result.scorePercent}%)", fontWeight = FontWeight.Bold)
+                Text("Model: ${result.modelId}", fontSize = 11.sp)
                 result.items.forEach { item ->
                     Text(
-                        "\${if (item.correct) "✓" else "✗"} \${item.id}: \${item.actualAnswer.ifBlank { "Không trả ANSWER" }} (đáp án: \${item.expectedAnswer})",
+                        "${if (item.correct) "✓" else "✗"} ${item.id}: ${item.actualAnswer.ifBlank { "Không trả ANSWER" }} (đáp án: ${item.expectedAnswer})",
                         fontSize = 11.sp,
                         color = if (item.correct) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
