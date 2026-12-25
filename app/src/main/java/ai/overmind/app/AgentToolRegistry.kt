@@ -95,7 +95,7 @@ object AgentToolRegistry {
             "instabox.browser.open" to """{"name":"instabox.browser.open","description":"Open a public HTTP or HTTPS URL in the configured InstaBox Chromium desktop","arguments":{"url":"https://example.com"}}""",
             "instabox.browser.tools" to """{"name":"instabox.browser.tools","description":"List the available InstaBox computer-use tools and their schemas","arguments":{}}""",
             "instabox.browser.call" to """{"name":"instabox.browser.call","description":"Use a restricted InstaBox computer-use tool. Allowed tools: list_windows and run_steps. run_steps allows up to 12 validated UI steps and returns a desktop screenshot for the configured multimodal vision endpoint to describe.","arguments":{"tool":"list_windows","arguments":{}}}""",
-            "instabox.browser.watch" to """{"name":"instabox.browser.watch","description":"Observe the active InstaBox desktop for a bounded period, without waking a paused VM or keeping it alive","arguments":{"duration_seconds":60,"interval_seconds":15}}""",
+            "instabox.browser.watch" to """{"name":"instabox.browser.watch","description":"Continuously observe the selected isolated Chromium window for 5-180 seconds. Each cycle captures a fresh desktop screenshot and asks the configured multimodal vision endpoint for a concise observation; interval is 1-5 seconds (maximum 1 FPS). The VM is never woken automatically.","arguments":{"pid":1234,"window_id":5678,"duration_seconds":30,"interval_seconds":1}}""",
         )
         val enabled = toolDefinitions.filter { (name, _) ->
             ToolPermissionStore.isAllowed(context, role, name) &&
@@ -409,8 +409,10 @@ object AgentToolRegistry {
                 "instabox.browser.watch" -> {
                     val result = InstaBoxClient.browserWatch(
                         context,
-                        args.optInt("duration_seconds", 60),
-                        args.optInt("interval_seconds", 15),
+                        args.optInt("duration_seconds", 30),
+                        args.optInt("interval_seconds", 1),
+                        args.optInt("pid", -1),
+                        args.optInt("window_id", -1),
                         onProgress
                     )
                     AgentToolResult(name, result.success, result.summary)
