@@ -4,7 +4,7 @@ This foreground, outbound-only bridge supports InstaBox accounts without Machine
 
 ## Security model
 - Pairing codes contain 12 random safe-alphabet characters and expire after 5 minutes. A code is single-use.
-- Android app and cloud bridge receive distinct 256-bit tokens. The Durable Object stores only SHA-256 hashes. Android encrypts its app token with Android Keystore. The bridge stores its device token in a mode-0600 file under ~/.config/project-overmind/.
+- Android app and cloud bridge receive distinct 256-bit tokens. The Durable Object stores only SHA-256 hashes. Android encrypts its app token with Android Keystore. The bridge keeps its device token in process memory only; restarting the terminal requires a fresh pairing code.
 - Requests use HTTPS and bearer authentication. The bridge opens no inbound port.
 - Commands are argv arrays, never shell strings. The executable is allowlisted and cwd is confined to /data/home/project. Shell executables are not allowed.
 - Queue depth is bounded; command timeout is at most 600 seconds; output is capped. Tool permissions and role checks remain in AgentToolRegistry.
