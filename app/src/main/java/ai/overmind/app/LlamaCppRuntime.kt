@@ -38,7 +38,7 @@ object LlamaCppRuntime {
     suspend fun load(
         context: Context,
         entry: ModelLibraryEntry,
-        contextSize: Int = 1024,
+        contextSize: Int = 2048,
         threads: Int = 2
     ): LocalLlamaLoadResult = withContext(Dispatchers.IO) {
         check(isAvailable()) { nativeLoadError ?: "llama.cpp chưa sẵn sàng." }
@@ -81,6 +81,24 @@ object LlamaCppRuntime {
     }
 
     fun loadedModel(): String? = loadedModelId
+
+    suspend fun chat(systemPrompt: String?, history: List<Pair<String, String>>): String {
+        val prompt = buildString {
+            if (!systemPrompt.isNullOrBlank()) {
+                append("SYSTEM INSTRUCTIONS:\n")
+                append(systemPrompt.take(2400))
+                append("\n\n")
+            }
+            history.takeLast(6).forEach { (role, content) ->
+                append(if (role.equals("assistant", true)) "ASSISTANT" else "USER")
+                append(":\n")
+                append(content.takeLast(1200))
+                append("\n\n")
+            }
+            append("ASSISTANT:")
+        }.take(9000)
+        return generate(prompt, 384)
+    }
 
     fun unload() {
         if (!isAvailable()) return
