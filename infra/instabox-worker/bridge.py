@@ -6,7 +6,7 @@ from pathlib import Path
 
 ALLOWED={"pwd","ls","find","cat","head","tail","grep","git","python3","python","node","npm","gradle","java","cmake","ninja","make","pytest","pip","pip3","uname","df","free","du","mkdir","cp","mv","touch","sed","awk","tar"}
 ROOT=Path("/data/home/project")
-MAX_OUTPUT=512*1024
+MAX_OUTPUT=100*1024
 RUNNING=True
 
 def stop(_sig,_frame):
@@ -14,7 +14,7 @@ def stop(_sig,_frame):
     RUNNING=False
 
 def api(relay,path,method="GET",token=None,payload=None,timeout=25):
-    data=json.dumps(payload).encode() if payload is not None else None
+    data=json.dumps(payload,ensure_ascii=False).encode("utf-8") if payload is not None else None
     headers={"Accept":"application/json","User-Agent":"PROJECT-OVERMIND-Bridge/1"}
     if data is not None: headers["Content-Type"]="application/json"
     if token: headers["Authorization"]="Bearer "+token
@@ -28,24 +28,13 @@ def api(relay,path,method="GET",token=None,payload=None,timeout=25):
         detail=exc.read(1024).decode("utf-8","replace")
         raise RuntimeError(f"Relay HTTP {exc.code}: {detail}") from exc
 
-def token_file(code):
-    folder=Path.home()/".config"/"project-overmind"
-    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
-    return folder/(code+".json")
-
-def claim_or_resume(relay,code):
-    path=token_file(code)
-    if path.is_file():
-        try:
-            token=json.loads(path.read_text(encoding="utf-8")).get("deviceToken","")
-            if isinstance(token,str) and len(token)==64: return token
-        except Exception: pass
+def claim_once(relay,code):
+    # Keep the device token only in this process. If the terminal stops, create
+    # a fresh pairing code rather than persisting a reusable remote-control token.
     result=api(relay,f"/pairings/{code}/claim",method="POST",payload={"bridgeVersion":1})
     token=result.get("deviceToken","")
-    if not isinstance(token,str) or len(token)!=64: raise RuntimeError("Invalid device token in pairing response")
-    tmp=path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"deviceToken":token}),encoding="utf-8")
-    os.chmod(tmp,0o600);tmp.replace(path)
+    if not isinstance(token,str) or len(token)!=64:
+        raise RuntimeError("Invalid device token in pairing response")
     return token
 
 def execute(command,workspace):
@@ -79,7 +68,7 @@ def main():
     if not 1<=args.poll_interval<=10: parser.error("--poll-interval must be 1..10 seconds")
     workspace=Path(args.workspace).resolve(strict=True)
     if not workspace.is_dir(): parser.error("workspace must exist")
-    token=claim_or_resume(args.relay,args.pair)
+    token=claim_once(args.relay,args.pair)
     signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
     print("OVERMIND bridge connected. Keep this terminal open; Ctrl+C stops it.",flush=True)
     while RUNNING:
