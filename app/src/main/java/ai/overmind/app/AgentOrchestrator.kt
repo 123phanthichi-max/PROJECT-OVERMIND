@@ -85,9 +85,10 @@ object AgentOrchestrator {
             title: String,
             routeRole: String,
             systemPrompt: String,
+            modelRouteRole: String = routeRole,
             userPrompt: String
         ): String {
-            val route = AgentRouteStore.get(context, routeRole)
+            val route = AgentRouteStore.get(context, modelRouteRole)
             val inbox = withContext(Dispatchers.IO) {
                 AgentMessageBus.messages(context, missionId)
                     .filter { it.recipient == agent }
@@ -214,6 +215,7 @@ object AgentOrchestrator {
             agent = "Commander",
             title = "Phân tích và lập kế hoạch",
             routeRole = "commander",
+            modelRouteRole = hybridProfile.preferredRole,
             systemPrompt = """
                 Bạn là Commander, điều phối viên của PROJECT-OVERMIND.
                 Phân tích nhiệm vụ, xác định mục tiêu, chia thành các bước nhỏ,
