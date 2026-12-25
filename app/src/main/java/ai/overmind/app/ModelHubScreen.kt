@@ -166,13 +166,15 @@ object HuggingFaceModelIntelligenceClient {
             JSONObject(readBounded(api.inputStream, 1_000_000))
         } finally { api.disconnect() }
 
+        val revision = metadata.optString("sha").takeIf { it.isNotBlank() && it != "null" } ?: "main"
         fun fetchText(path: String, limit: Int): String {
-            val url = URL("https://huggingface.co/$encodedRepo/raw/main/$path")
+            val url = URL("https://huggingface.co/$encodedRepo/raw/$revision/$path")
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10000
                 readTimeout = 15000
                 setRequestProperty("User-Agent", "PROJECT-OVERMIND/ModelIntelligence")
+                HuggingFaceAuth.authorizationHeader(context)?.let { setRequestProperty("Authorization", it) }
                 instanceFollowRedirects = true
             }
             return try {
