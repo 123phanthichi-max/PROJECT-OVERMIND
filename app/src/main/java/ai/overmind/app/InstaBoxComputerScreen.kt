@@ -74,7 +74,7 @@ fun InstaBoxComputerScreen(padding: androidx.compose.foundation.layout.PaddingVa
         Text("INSTABOX COMPUTER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text("Máy tính của OVERMIND", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Desktop Linux và Chromium chạy trên InstaBox. Đây là luồng xem chỉ đọc; agent điều khiển qua Computer-use tools có kiểm tra quyền.",
+            "Desktop Linux và Chromium chạy trên InstaBox. Đây là luồng xem chỉ đọc; agent điều khiển qua Computer-use tools có kiểm tra quyền và có thể nhận mô tả screenshot qua model vision. Visual Watch hỗ trợ tối đa 1 FPS, tối đa 180 giây mỗi lượt.",
             style = MaterialTheme.typography.bodySmall
         )
         Card(
