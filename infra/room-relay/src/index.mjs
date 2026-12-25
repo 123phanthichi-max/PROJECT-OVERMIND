@@ -178,7 +178,7 @@ export class MachineHub {
         if(claimed)return json({error:"pairing_already_used"},409);
         const deviceToken=randomToken();await this.state.storage.put("deviceTokenHash",await sha256(deviceToken));
         await this.state.storage.put("claimed",true);await this.state.storage.put("claimedAt",now);
-        await this.state.storage.put("lastSeenAt",now);await this.state.storage.put("sessionExpiresAt",now+SESSION_TTL_MS);
+        await this.state.storage.put("sessionExpiresAt",now+SESSION_TTL_MS);
         return json({deviceToken,claimedAt:now});
       }
       if(url.pathname==="/status"&&request.method==="GET"){
