@@ -163,6 +163,11 @@ object AgentOrchestrator {
                         }
                     } ?: break
                     toolAudit += toolResult
+                    if (toolResult.stopAgentLoop) {
+                        repeatedToolRequest = true
+                        currentOutput = "Đã dừng vòng tool theo chế độ controlled: ${toolResult.summary}"
+                        break
+                    }
                     if (toolResult.success && toolResult.toolName in setOf("instabox.browser.call", "instabox.browser.watch")) {
                         val reflexAction = VisionReflexPolicy.detect(toolResult.summary)
                         if (reflexAction != null && reflexGate.tryAcquire(reflexAction, System.currentTimeMillis())) {
@@ -576,6 +581,11 @@ object AgentOrchestrator {
                     }
                 } ?: break
                 toolAudit += toolResult
+                if (toolResult.stopAgentLoop) {
+                    val stopMessage = "Task dừng theo chế độ controlled: ${toolResult.summary}"
+                    publish(assignee, "Commander", stopMessage)
+                    error(stopMessage)
+                }
                 if (toolResult.success && toolResult.toolName in setOf("instabox.browser.call", "instabox.browser.watch")) {
                     val reflexAction = VisionReflexPolicy.detect(toolResult.summary)
                     if (reflexAction != null && reflexGate.tryAcquire(reflexAction, System.currentTimeMillis())) {
