@@ -2,6 +2,7 @@ package ai.overmind.app
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +19,7 @@ class RollingPerceptionWorkerTest {
             )
         }
         assertTrue(result.isFailure)
-        scope.coroutineContext[SupervisorJob]?.cancel()
+        scope.coroutineContext[Job]?.cancel()
     }
 
     @Test fun acceptsOneFramePerSecondCadence() {
