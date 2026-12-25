@@ -2,6 +2,7 @@ package ai.overmind.app
 
 import android.content.Context
 import java.util.UUID
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -62,6 +63,7 @@ object AgentOrchestrator {
 
         val missionId = UUID.randomUUID().toString()
         val cleanMission = mission.trim().take(12000)
+        val hybridProfile = HybridAgentEngine.classify(cleanMission)
         val configurationIssues = AgentRouteStore.validate(context)
         require(configurationIssues.isEmpty()) {
             "Cấu hình Agent chưa hoàn tất:\n" + configurationIssues.joinToString("\n")
@@ -76,7 +78,7 @@ object AgentOrchestrator {
 
         // Persist the mission identity before the first model request so an app
         // restart can restore the exact in-progress mission, not a generic label.
-        publishBus("User", "Swarm", "Bắt đầu mission: $cleanMission")
+        publishBus("User", "Swarm", "Bắt đầu mission · HYBRID ${hybridProfile.kind}/${hybridProfile.brainTier} · CONTROLLED: $cleanMission")
 
         suspend fun runRole(
             id: String,
@@ -84,9 +86,10 @@ object AgentOrchestrator {
             title: String,
             routeRole: String,
             systemPrompt: String,
+            modelRouteRole: String = routeRole,
             userPrompt: String
         ): String {
-            val route = AgentRouteStore.get(context, routeRole)
+            val route = AgentRouteStore.get(context, modelRouteRole)
             val inbox = withContext(Dispatchers.IO) {
                 AgentMessageBus.messages(context, missionId)
                     .filter { it.recipient == agent }
@@ -118,7 +121,7 @@ object AgentOrchestrator {
                 )
             )
             return try {
-                val toolAwarePrompt = systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
+                val toolAwarePrompt = AgentIdentityBoundary.apply(systemPrompt + "\n\n" + hybridProfile.promptContext() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole))
                 val firstOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to agentInput),
@@ -132,34 +135,74 @@ object AgentOrchestrator {
                     "user" to agentInput.take(10000),
                     "assistant" to firstOutput
                 )
-                for (toolStep in 0 until 8) {
+                var repeatedToolRequest = false
+                val executedRequestKeys = mutableSetOf<String>()
+                val browserTaskGuard = BrowserTaskGuard()
+                val reflexGate = VisionReflexGate()
+                while (AgentToolRegistry.hasToolRequest(currentOutput)) {
+                    val requestKey = currentOutput.lineSequence()
+                        .map { it.trim() }
+                        .firstOrNull { it.startsWith("OVERMIND_TOOL:") }
+                        ?.substringAfter("OVERMIND_TOOL:")
+                        ?.trim()
+                        .orEmpty()
+                    if (requestKey.isBlank() || !executedRequestKeys.add(requestKey)) {
+                        repeatedToolRequest = true
+                        currentOutput = "Đã dừng vòng tool vì model lặp lại cùng một yêu cầu. Hãy báo cáo trạng thái hiện tại thay vì thực thi lặp.\n\n" +
+                            AgentToolRegistry.removeToolRequestLines(currentOutput)
+                        break
+                    }
+                    val browserDecision = browserTaskGuard.check(requestKey)
+                    if (!browserDecision.allowed) {
+                        repeatedToolRequest = true
+                        currentOutput = browserDecision.reason
+                        break
+                    }
                     val toolResult = withContext(Dispatchers.IO) {
-                        AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                        AgentToolRegistry.executeRequested(context, routeRole, currentOutput) { progress ->
+                            val message = AgentMessageBus.publish(
+                                context, missionId, agent, "Commander", "Browser Watch: $progress"
+                            )
+                            withContext(Dispatchers.Main) {
+                                onMessage(message)
+                                onStageChanged(AgentStage(id, agent, title, StageStatus.RUNNING, progress))
+                            }
+                        }
                     } ?: break
                     toolAudit += toolResult
+                    if (toolResult.stopAgentLoop) {
+                        repeatedToolRequest = true
+                        currentOutput = "Đã dừng vòng tool theo chế độ controlled: ${toolResult.summary}"
+                        break
+                    }
+                    if (toolResult.success && toolResult.toolName in setOf("instabox.browser.call", "instabox.browser.watch")) {
+                        val reflexAction = VisionReflexPolicy.detect(toolResult.summary)
+                        if (reflexAction != null && reflexGate.tryAcquire(reflexAction, System.currentTimeMillis())) {
+                            val reflexResult = withContext(Dispatchers.IO) {
+                                AgentToolRegistry.executeCall(
+                                    context, routeRole, reflexAction.toolName, JSONObject()
+                                )
+                            }
+                            if (reflexResult != null) {
+                                toolAudit += reflexResult
+                                publishBus(agent, "Commander", "VISION REFLEX · ${reflexAction.reason}\n${reflexResult.auditLine()}\n${reflexResult.summary}".take(1800))
+                            }
+                        }
+                    }
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
-                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu thêm công cụ nếu cần, tối đa 8 lần gọi trong lượt agent.")
-                    val nextPrompt = if (toolStep < 7) {
-                        toolAwarePrompt + "\nCòn tối đa 7 lượt gọi công cụ trong lượt agent; chỉ yêu cầu thêm khi cần."
-                    } else {
-                        toolAwarePrompt + "\nĐã hết 8 lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
-                    }
+                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Có thể yêu cầu thêm công cụ nếu cần và được cấp quyền. Không lặp lại cùng một yêu cầu công cụ.")
                     currentOutput = ApiCompatibleClient.chat(
                         context = context,
                         history = toolHistory.toList(),
-                        systemPrompt = nextPrompt,
+                        systemPrompt = toolAwarePrompt,
                         route = route
                     ).take(10000)
                     toolHistory.add("assistant" to currentOutput)
                 }
 
-                val toolLimitReached = toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)
-                if (toolLimitReached) {
-                    currentOutput = "Đã đạt giới hạn 8 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
-                        AgentToolRegistry.removeToolRequestLines(currentOutput)
-                }
+                val toolLimitReached = repeatedToolRequest
 
                 val finalAgentOutput = if (toolAudit.isNotEmpty()) {
                     "${currentOutput}\n\n---\nNHẬT KÝ CÔNG CỤ\n" +
@@ -205,6 +248,7 @@ object AgentOrchestrator {
             agent = "Commander",
             title = "Phân tích và lập kế hoạch",
             routeRole = "commander",
+            modelRouteRole = hybridProfile.preferredRole,
             systemPrompt = """
                 Bạn là Commander, điều phối viên của PROJECT-OVERMIND.
                 Phân tích nhiệm vụ, xác định mục tiêu, chia thành các bước nhỏ,
@@ -461,7 +505,8 @@ object AgentOrchestrator {
             "Critic" -> "critic"
             else -> error("Vai trò agent không hợp lệ.")
         }
-        val route = AgentRouteStore.get(context, routeRole)
+        val hybridProfile = HybridAgentEngine.classify(taskTitle)
+        val route = AgentRouteStore.get(context, hybridProfile.preferredRole)
         val inbox = withContext(Dispatchers.IO) {
             AgentMessageBus.messages(context, missionId)
                 .filter { it.recipient == assignee }
@@ -495,14 +540,16 @@ object AgentOrchestrator {
         onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Agent đang thực thi task đã duyệt."))
 
         return try {
-            val systemPrompt = """
-                Bạn là $assignee trong PROJECT-OVERMIND.
-                Bạn được Orchestrator giao một task đã được người dùng phê duyệt. Hãy tập trung hoàn thành
-                đúng task này, sử dụng ngữ cảnh nhiệm vụ và MESSAGE BUS INBOX.
-                Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
-                chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
-                Trả lời bằng tiếng Việt, nêu kết quả, giới hạn và bước tiếp theo.
-            """.trimIndent() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
+            val systemPrompt = AgentIdentityBoundary.apply(
+                """
+                    Bạn là $assignee trong PROJECT-OVERMIND.
+                    Bạn được Orchestrator giao một task đã được người dùng phê duyệt. Hãy tập trung hoàn thành
+                    đúng task này, sử dụng ngữ cảnh nhiệm vụ và MESSAGE BUS INBOX.
+                    Phân biệt điều đã làm với điều chỉ đề xuất. Không tuyên bố đã sửa tệp,
+                    chạy lệnh hoặc kiểm tra nguồn nếu chưa thực sự dùng công cụ được cấp.
+                    Trả lời bằng tiếng Việt, nêu kết quả, giới hạn và bước tiếp theo.
+                """.trimIndent() + "\n\n" + hybridProfile.promptContext() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole)
+            )
 
             val firstOutput = ApiCompatibleClient.chat(
                 context = context,
@@ -514,32 +561,68 @@ object AgentOrchestrator {
             val toolAudit = mutableListOf<AgentToolResult>()
             val history = mutableListOf("user" to input, "assistant" to firstOutput)
 
-            for (step in 0 until 8) {
+            val executedRequestKeys = mutableSetOf<String>()
+            val browserTaskGuard = BrowserTaskGuard()
+            val reflexGate = VisionReflexGate()
+            while (AgentToolRegistry.hasToolRequest(currentOutput)) {
+                val requestKey = currentOutput.lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("OVERMIND_TOOL:") }
+                    ?.substringAfter("OVERMIND_TOOL:")
+                    ?.trim()
+                    .orEmpty()
+                if (requestKey.isBlank() || !executedRequestKeys.add(requestKey)) {
+                    val partial = AgentToolRegistry.removeToolRequestLines(currentOutput).take(3000)
+                    publish(assignee, "Commander", "Task dừng vì model lặp lại cùng yêu cầu tool.\n$partial")
+                    error("Đã dừng vòng tool lặp để tránh thực thi trùng.")
+                }
+                val browserDecision = browserTaskGuard.check(requestKey)
+                if (!browserDecision.allowed) {
+                    val stopMessage = browserDecision.reason
+                    publish(assignee, "Commander", stopMessage)
+                    error(stopMessage)
+                }
                 val toolResult = withContext(Dispatchers.IO) {
-                    AgentToolRegistry.executeRequested(context, routeRole, currentOutput)
+                    AgentToolRegistry.executeRequested(context, routeRole, currentOutput) { progress ->
+                        val sender = assignee.takeIf { it in setOf("Commander", "Researcher", "Builder", "Critic") } ?: "Swarm"
+                        val message = AgentMessageBus.publish(
+                            context, missionId, sender, "Commander", "Browser Watch: $progress"
+                        )
+                        withContext(Dispatchers.Main) {
+                            onMessage(message)
+                            onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, progress))
+                        }
+                    }
                 } ?: break
                 toolAudit += toolResult
+                if (toolResult.stopAgentLoop) {
+                    val stopMessage = "Task dừng theo chế độ controlled: ${toolResult.summary}"
+                    publish(assignee, "Commander", stopMessage)
+                    error(stopMessage)
+                }
+                if (toolResult.success && toolResult.toolName in setOf("instabox.browser.call", "instabox.browser.watch")) {
+                    val reflexAction = VisionReflexPolicy.detect(toolResult.summary)
+                    if (reflexAction != null && reflexGate.tryAcquire(reflexAction, System.currentTimeMillis())) {
+                        val reflexResult = withContext(Dispatchers.IO) {
+                            AgentToolRegistry.executeCall(context, routeRole, reflexAction.toolName, JSONObject())
+                        }
+                        if (reflexResult != null) {
+                            toolAudit += reflexResult
+                            publish(assignee, "Commander", "VISION REFLEX · ${reflexAction.reason}\n${reflexResult.auditLine()}\n${reflexResult.summary}".take(1800))
+                        }
+                    }
+                }
                 onStageChanged(AgentStage(stageId, assignee, taskTitle, StageStatus.RUNNING, "Đang chạy công cụ ${toolResult.toolName}..."))
                 history.add(
-                    "user" to "KẾT QUẢ CÔNG CỤ:\n${toolResult.auditLine()}\n${toolResult.summary}\nHãy tiếp tục task."
+                    "user" to "KẾT QUẢ CÔNG CỤ:\n${toolResult.auditLine()}\n${toolResult.summary}\nHãy tiếp tục task. Có thể gọi tiếp khi cần và còn credit; không lặp lại cùng yêu cầu."
                 )
                 currentOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = history.toList(),
-                    systemPrompt = systemPrompt + if (step < 7) {
-                        "\nCó thể yêu cầu thêm công cụ nếu thật sự cần; tổng giới hạn của lượt agent là 8 lần gọi."
-                    } else {
-                        "\nĐã dùng đủ 8 lượt gọi công cụ. Hãy hoàn tất kết quả, không yêu cầu thêm công cụ."
-                    },
+                    systemPrompt = systemPrompt,
                     route = route
                 ).take(10000)
                 history.add("assistant" to currentOutput)
-            }
-
-            if (toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)) {
-                val partial = AgentToolRegistry.removeToolRequestLines(currentOutput).take(3000)
-                publish(assignee, "Commander", "Task chưa hoàn tất: đã đạt giới hạn 8 lượt gọi công cụ; yêu cầu tiếp theo chưa được thực thi.\n$partial")
-                error("Task chưa hoàn tất vì còn yêu cầu công cụ chưa được thực thi. Kết quả một phần: $partial")
             }
 
             val result = if (toolAudit.isEmpty()) firstOutput else buildString {

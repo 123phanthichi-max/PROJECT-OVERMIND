@@ -195,6 +195,19 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         chatDraft = if (chatDraft.isBlank()) "$mention " else chatDraft.trimEnd() + " $mention "
     }
 
+    fun deleteAgent(agentId: String) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) { AgentVaultStore.delete(appContext, agentId) }
+            if (deleted) {
+                agentVault.clear()
+                agentVault.addAll(withContext(Dispatchers.IO) { AgentVaultStore.list(appContext) })
+                agentFactoryStatus = "Đã xóa agent khỏi Agent Vault. Credit đã sử dụng không được hoàn lại."
+            } else {
+                agentFactoryStatus = "Không thể xóa agent hoặc agent không còn tồn tại."
+            }
+        }
+    }
+
     fun createAgentFromTask(task: String) {
         val request = task.trim().take(6000)
         if (request.isBlank() || agentFactoryBusy) return
@@ -215,7 +228,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 val raw = ApiCompatibleClient.chat(
                     context = appContext,
                     history = listOf("user" to request),
-                    systemPrompt = """
+                    systemPrompt = AgentIdentityBoundary.apply("""
                         Bạn là Dynamic Agent Factory của PROJECT-OVERMIND.
                         Tạo một chuyên gia AI hẹp, hữu ích và an toàn dựa trên mục tiêu người dùng.
                         Chỉ trả về một JSON object hợp lệ, không markdown:
@@ -224,7 +237,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                         Chuyên gia chỉ được tư vấn và phân tích trong hội thoại, không tự tuyên bố đã thao tác.
                         Tên tối đa 32 ký tự; description tối đa 240 ký tự; systemPrompt tối đa 6000 ký tự.
                         Chỉ dẫn phải từ chối yêu cầu nguy hiểm, bất hợp pháp hoặc xâm phạm riêng tư.
-                    """.trimIndent(),
+                    """.trimIndent()),
                     route = route
                 )
                 val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
@@ -470,7 +483,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     val agentReply = ApiCompatibleClient.chat(
                         context = appContext,
                         history = agentHistory,
-                        systemPrompt = agent.systemPrompt,
+                        systemPrompt = AgentIdentityBoundary.apply(agent.systemPrompt),
                         route = AgentModelRoute(agent.providerId, agent.model)
                     )
                     if (requestGeneration != chatGeneration) return@launch
@@ -481,7 +494,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 val rawDecision = ApiCompatibleClient.chat(
                     context = appContext,
                     history = history,
-                    systemPrompt = chatSystemPrompt,
+                    systemPrompt = AgentIdentityBoundary.apply(chatSystemPrompt),
                     route = route
                 )
                 if (requestGeneration != chatGeneration) return@launch

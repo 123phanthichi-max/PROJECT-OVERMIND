@@ -171,14 +171,16 @@ object AgentRouteStore {
     fun get(context: Context, role: String): AgentModelRoute {
         require(role in roles) { "Unknown agent role." }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val provider = prefs.getString("${role}_provider", null)
+        val storedProvider = prefs.getString("${role}_provider", null)
+        val provider = storedProvider?.takeIf { id -> ApiProviders.all.any { it.id == id } }
             ?: ApiConfigStore.providerId(context)
         val fallback = if (provider == ApiConfigStore.providerId(context)) {
             ApiConfigStore.model(context)
         } else {
             ApiConfigStore.modelFor(context, provider).ifBlank { ApiConfigStore.model(context) }
         }
-        val model = prefs.getString("${role}_model", null) ?: fallback
+        val storedModel = prefs.getString("${role}_model", null)
+        val model = if (storedProvider == provider && !storedModel.isNullOrBlank()) storedModel else fallback
         return AgentModelRoute(provider, model)
     }
 
@@ -214,7 +216,7 @@ object AgentRouteStore {
                 issues += "${labels[role]}: nhà cung cấp API không hợp lệ."
             }
             if (route.model.isBlank()) issues += "${labels[role]}: chưa nhập Model ID."
-            if (!ApiKeyVault.hasKey(context, route.providerId)) {
+            if (!ApiKeyVault.hasKey(context, route.providerId) && route.providerId != "custom") {
                 issues += "${labels[role]}: chưa có API key cho ${ApiProviders.byId(route.providerId).label}."
             }
             if (!ApiCompatibleClient.isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, route.providerId))) {
@@ -287,8 +289,10 @@ object ApiKeyVault {
 object ApiCompatibleClient {
     internal fun isValidHttpsBaseUrl(raw: String): Boolean = runCatching {
         val uri = java.net.URI(raw.trim().trimEnd('/'))
-        uri.scheme.equals("https", true) &&
-            !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+        val host = uri.host?.lowercase().orEmpty()
+        val loopback = host == "localhost"
+        (uri.scheme.equals("https", true) || (uri.scheme.equals("http", true) && loopback)) &&
+            host.isNotBlank() && uri.rawUserInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null &&
             (uri.port == -1 || uri.port in 1..65535)
     }.getOrDefault(false)
@@ -321,14 +325,14 @@ object ApiCompatibleClient {
         try {
             val providerId = ApiConfigStore.providerId(context)
             require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
-            val key = ApiKeyVault.load(context, providerId)
-                ?: error("Chưa lưu API key cho nhà cung cấp này.")
+                val key = ApiKeyVault.load(context, providerId)
+                ?: if (providerId == "custom") "" else error("Chưa lưu API key cho nhà cung cấp này.")
             val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrl(context))
             val connection = (URL("$baseUrl/models").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12000
                 readTimeout = 12000
-                setRequestProperty("Authorization", "Bearer $key")
+                if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
                 setRequestProperty("Accept", "application/json")
                 instanceFollowRedirects = false
             }
@@ -380,7 +384,10 @@ object ApiCompatibleClient {
             .distinct()
             .filter { ApiProviders.all.any { provider -> provider.id == it.providerId } }
             .filter { it.model.isNotBlank() }
-            .filter { ApiKeyVault.hasKey(context, it.providerId) }
+            .filter { candidate ->
+                ApiKeyVault.hasKey(context, candidate.providerId) ||
+                    (candidate.providerId == "custom" && isValidHttpsBaseUrl(ApiConfigStore.baseUrlFor(context, "custom")))
+            }
             .take(1 + 10)
         require(candidates.isNotEmpty()) {
             "Không có model khả dụng: hãy lưu API key cho model chính hoặc ít nhất một model dự phòng."
@@ -409,12 +416,16 @@ object ApiCompatibleClient {
         val providerId = route.providerId
         require(ApiProviders.all.any { it.id == providerId }) { "Nhà cung cấp API không hợp lệ." }
         val key = ApiKeyVault.load(context, providerId)
-            ?: error("Chưa có API key cho nhà cung cấp $providerId.")
+            ?: if (providerId == "custom") "" else error("Chưa có API key cho nhà cung cấp $providerId.")
         val baseUrl = validatedBaseUrl(ApiConfigStore.baseUrlFor(context, providerId))
         val model = route.model
         require(model.isNotBlank()) { "Bạn chưa nhập tên model." }
 
-        val effectiveSystemPrompt = AgentIdentityPrompt.compose(context, systemPrompt)
+        val memoryQuery = history.lastOrNull { (role, content) ->
+            role.equals("user", ignoreCase = true) &&
+                !content.startsWith("KẾT QUẢ CÔNG CỤ THỰC TẾ:")
+        }?.second?.takeLast(1800)
+        val effectiveSystemPrompt = AgentIdentityPrompt.compose(context, systemPrompt, memoryQuery)
         val messages = JSONArray()
         if (effectiveSystemPrompt.isNotBlank()) {
             messages.put(JSONObject().put("role", "system").put("content", effectiveSystemPrompt))
@@ -432,7 +443,7 @@ object ApiCompatibleClient {
             connectTimeout = 15000
             readTimeout = 90000
             doOutput = true
-            setRequestProperty("Authorization", "Bearer $key")
+            if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
             instanceFollowRedirects = false

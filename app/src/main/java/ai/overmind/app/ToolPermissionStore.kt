@@ -13,7 +13,9 @@ object ToolPermissionStore {
         "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template",
         "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines",
         "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create",
-        "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource"
+        "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource",
+        "instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write", "instabox.resources", "instabox.project.inspect", "instabox.files.search",
+        "instabox.browser.start", "instabox.browser.open", "instabox.browser.tools", "instabox.browser.call", "instabox.browser.watch"
     )
 
     fun isAllowed(context: Context, role: String, tool: String): Boolean {
@@ -23,13 +25,22 @@ object ToolPermissionStore {
         val key = "${role}_${tool.replace('.', '_')}"
         val defaultValue = when (tool) {
             "workspace.list", "workspace.read", "workspace.search" -> true
-            "workspace.write" -> role == "builder"
-            "workspace.append" -> false
-            "workspace.info", "workspace.copy", "workspace.rename", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines" -> role == "builder"
+            "workspace.write", "workspace.append", "workspace.copy", "workspace.rename", "workspace.delete",
+            "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.merge_files",
+            "workspace.split_file", "workspace.create_template", "workspace.extract_code", "workspace.sort_lines",
+            "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines",
+            "workspace.filter_lines", "workspace.backup", "workspace.remove_blank_lines" -> false
+            "workspace.info", "workspace.stats", "workspace.find_once",
+            "workspace.count_matches", "workspace.toc", "workspace.validate_markdown",
+            "workspace.heading_outline", "workspace.extract_links", "workspace.word_frequency",
+            "workspace.compare_files" -> role == "builder"
+            "workspace.format_text" -> false
             "workspace.delete" -> false
             "commander.plan.create", "commander.checklist.create", "commander.risk.create", "commander.handoff.create" -> role == "commander"
             "web.search", "web.open" -> false
             "web.search_news", "web.search_academic", "web.search_official", "web.search_github", "web.search_reddit", "web.search_docs", "web.search_tutorials", "web.search_videos", "web.search_vietnamese", "web.search_english", "web.search_recent", "web.search_comparison", "web.search_reviews", "web.search_definitions", "web.search_security", "web.search_opensource" -> false
+            "instabox.status", "instabox.exec", "instabox.files.list", "instabox.files.read", "instabox.files.write", "instabox.resources", "instabox.project.inspect", "instabox.files.search",
+            "instabox.browser.start", "instabox.browser.open", "instabox.browser.tools", "instabox.browser.call", "instabox.browser.watch" -> false
             else -> false
         }
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

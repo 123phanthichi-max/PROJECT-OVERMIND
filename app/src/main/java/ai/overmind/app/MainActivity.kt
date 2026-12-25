@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -96,6 +98,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Swarm("Swarm", Icons.Rounded.Hub),
     Terminal("Terminal", Icons.Rounded.Terminal),
     Workspace("Files", Icons.Rounded.FolderOpen),
+    Models("Models", Icons.Rounded.Psychology),
+    Computer("Computer", Icons.Rounded.Computer),
     Settings("API", Icons.Rounded.Settings),
     Access("Access", Icons.Rounded.AdminPanelSettings)
 }
@@ -125,7 +129,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     contentColor = White,
                     tonalElevation = 0.dp
                 ) {
-                    listOf(Tab.Chat, Tab.Workspace, Tab.Settings, Tab.Access).forEach { tab ->
+                    listOf(Tab.Chat, Tab.Workspace, Tab.Models, Tab.Computer, Tab.Settings, Tab.Access).forEach { tab ->
                         val isSelected = selected == tab
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.16f else 1f,
@@ -184,8 +188,10 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                             Tab.Settings -> ApiSettingsScreen(padding, swarmViewModel)
                             Tab.Access -> PermissionCenterScreen(padding)
                             Tab.Swarm -> SwarmScreen(padding, prompt, onPromptChange = { prompt = it }, viewModel = swarmViewModel)
-                            Tab.Terminal -> SimpleScreen(padding, "Terminal", "A secure command workspace will appear here.", Icons.Rounded.Terminal)
+                            Tab.Terminal -> TerminalScreen(padding) { selected = Tab.Room }
                             Tab.Workspace -> WorkspaceScreen(padding)
+                            Tab.Models -> ModelHubScreen(padding)
+                            Tab.Computer -> InstaBoxComputerScreen(padding)
                         }
                     }
                 }
@@ -543,6 +549,10 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf("") }
     var statusGood by rememberSaveable { mutableStateOf(false) }
+    var openRouterCode by rememberSaveable { mutableStateOf("") }
+    var openRouterWorking by rememberSaveable { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     val provider = ApiProviders.byId(providerId)
     val visibleStatus = viewModel.apiTestMessage.ifBlank { status }
     val visibleStatusGood = if (viewModel.apiTestMessage.isNotBlank()) viewModel.apiTestSuccess else statusGood
@@ -864,6 +874,8 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
             }
         }
 
+        InstaBoxPairingCard()
+
         Text("AGENT WORKSPACE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         listOf(
             Triple("Commander", "Điều phối nhiệm vụ và chọn agent", Violet),
@@ -885,7 +897,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
             }
         }
         Text(
-            "Commander lập kế hoạch và đề xuất chủ sở hữu task; Orchestrator thực hiện quy trình 6 lượt đã cấu hình. Researcher và Builder chạy song song, sau đó Critic phản biện, Builder sửa đổi và Commander tổng hợp. Task bổ sung cần bạn duyệt. Web và Workspace chịu quyền riêng. Terminal chưa được triển khai.",
+            "Commander lập kế hoạch và đề xuất chủ sở hữu task; Orchestrator thực hiện quy trình 6 lượt đã cấu hình. Researcher và Builder chạy song song, sau đó Critic phản biện, Builder sửa đổi và Commander tổng hợp. Task bổ sung cần bạn duyệt. Web và Workspace chịu quyền riêng. InstaBox Terminal là máy cloud độc lập, chỉ Builder được dùng khi đã cấu hình kết nối và bật từng quyền trong Security Center.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
         Spacer(Modifier.height(10.dp))
@@ -1441,7 +1453,7 @@ private fun AgentRouteEditor(
                 Spacer(Modifier.width(8.dp))
                 Text(title, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                Text(if (hasKey) "KEY READY" else "KEY NEEDED", color = if (hasKey) Green else Color(0xFFFFB86B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text(if (hasKey || route.providerId == "custom") "API READY" else "KEY NEEDED", color = if (hasKey || route.providerId == "custom") Green else Color(0xFFFFB86B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
             Box {
                 OutlinedButton(
@@ -1493,8 +1505,10 @@ private fun AgentRouteEditor(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (route.providerId == "custom") "Custom dùng endpoint trong API Settings."
-                    else "Key được lưu riêng theo provider trên thiết bị.",
+                    when (route.providerId) {
+                        "custom" -> "Custom dùng endpoint trong API Settings."
+                        else -> "Key được lưu riêng theo provider trên thiết bị."
+                    },
                     color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f)
                 )
                 TextButton(
@@ -1512,6 +1526,152 @@ private fun AgentRouteEditor(
                     Text(if (saved) "Saved" else "Save", fontSize = 10.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InstaBoxConnectionCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    var browserOpening by remember { mutableStateOf(false) }
+    var browserStatus by remember { mutableStateOf("") }
+    var machineId by rememberSaveable { mutableStateOf(InstaBoxConfigStore.machineId(context)) }
+    var apiKey by remember { mutableStateOf("") }
+    var showKey by rememberSaveable { mutableStateOf(false) }
+    var keySaved by remember { mutableStateOf(InstaBoxConfigStore.hasApiKey(context)) }
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var statusGood by remember { mutableStateOf(false) }
+
+    Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("INSTABOX CLOUD TERMINAL", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text("Kết nối máy InstaBox", color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Surface(color = if (keySaved) Color(0xFF15352F) else Color(0xFF342A22), shape = CircleShape) {
+                    Text(if (keySaved) "KEY SAVED" else "NOT CONNECTED", color = if (keySaved) Green else Color(0xFFFFC27A), fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                }
+            }
+            Text("Machine ID", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = machineId,
+                onValueChange = { machineId = it; status = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("m_...", color = Muted) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A), focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("INSTABox API KEY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                if (keySaved) Text("ĐÃ MÃ HÓA TRÊN THIẾT BỊ", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it; status = "" },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text(if (keySaved) "Để trống để giữ key hiện tại" else "Dán key ibk_...", color = Muted) },
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showKey = !showKey }) {
+                        Icon(if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "Toggle InstaBox key visibility", tint = Muted)
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF35425A), focusedTextColor = White, unfocusedTextColor = White, cursorColor = Cyan)
+            )
+            Button(
+                onClick = {
+                    try {
+                        InstaBoxConfigStore.save(context, machineId, apiKey)
+                        apiKey = ""
+                        keySaved = InstaBoxConfigStore.hasApiKey(context)
+                        checking = true
+                        status = "Đang kiểm tra kết nối..."
+                        scope.launch {
+                            val result = InstaBoxClient.testConnection(context)
+                            checking = false
+                            statusGood = result.isSuccess
+                            status = result.getOrElse { it.message ?: "Không thể kết nối InstaBox." }
+                        }
+                    } catch (error: Exception) {
+                        statusGood = false
+                        status = error.message ?: "Không thể lưu cấu hình."
+                    }
+                },
+                enabled = !checking && machineId.isNotBlank() && (keySaved || apiKey.isNotBlank()),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Violet)
+            ) {
+                if (checking) CircularProgressIndicator(Modifier.size(16.dp), color = White, strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.CloudDone, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (checking) "Đang kiểm tra..." else "Lưu & kiểm tra kết nối", fontWeight = FontWeight.Bold)
+            }
+            if (keySaved) {
+                TextButton(
+                    onClick = {
+                        InstaBoxConfigStore.clearApiKey(context)
+                        keySaved = false
+                        status = "Đã xóa API key khỏi thiết bị."
+                        statusGood = false
+                    },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Xóa API key", color = Color(0xFFFFA0A0), fontSize = 10.sp)
+                }
+            }
+            if (keySaved) {
+                OutlinedButton(
+                    onClick = {
+                        browserOpening = true
+                        browserStatus = "Đang khởi động desktop và tạo liên kết xem chỉ đọc..."
+                        scope.launch {
+                            val result = InstaBoxClient.createBrowserViewLink(context)
+                            browserOpening = false
+                            val link = result.getOrNull()
+                            if (link != null) {
+                                browserStatus = "Liên kết xem chỉ đọc đã được tạo, hết hạn: ${link.expiresAt}"
+                                runCatching { uriHandler.openUri(link.url) }.onFailure {
+                                    browserStatus = "Đã tạo liên kết nhưng không thể mở tự động: ${it.message}"
+                                }
+                            } else {
+                                browserStatus = result.exceptionOrNull()?.message ?: "Không thể mở desktop cloud."
+                            }
+                        }
+                    },
+                    enabled = !browserOpening && !checking,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                ) {
+                    if (browserOpening) CircularProgressIndicator(Modifier.size(16.dp), color = Cyan, strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Visibility, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (browserOpening) "Đang mở Chrome cloud..." else "Xem Chrome cloud · 10 phút")
+                }
+                Text(
+                    "Liên kết chỉ xem, tự hết hạn sau 10 phút. Người xem không thể click hay nhập liệu.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+                if (browserStatus.isNotBlank()) {
+                    Text(browserStatus, color = if (browserOpening) Muted else Cyan, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+            }
+            if (status.isNotBlank()) {
+                Text(status, color = if (statusGood) Green else if (checking) Muted else Color(0xFFFFA0A0), fontSize = 10.sp, lineHeight = 15.sp)
+            }
+            Text(
+                "Tạo API key có scope machines:read và machines:write. API key được mã hóa bằng Android Keystore và chỉ gửi tới api.instabox.sh. Lệnh của Builder chỉ chạy trong VM, trong /data/home/project; không truy cập tệp điện thoại. Không chia sẻ key trong chat.",
+                color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+            )
         }
     }
 }
@@ -1559,7 +1719,7 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Quyền giới hạn theo vai trò", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Không agent nào có quyền chạy terminal. Web search chỉ dành cho Researcher.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                    Text("Terminal cloud chỉ dành cho Builder khi đã cấu hình InstaBox và bật từng quyền riêng. Không có quyền terminal trên điện thoại.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                 }
             }
         }
@@ -1602,6 +1762,19 @@ private fun PermissionCenterScreen(padding: PaddingValues) {
                 if (role == "builder") add(Triple("workspace.compare_files", "So sánh hai tệp", "Báo các dòng khác nhau giữa hai tệp."))
                 if (role == "builder") add(Triple("workspace.backup", "Sao lưu tệp", "Tạo bản sao có dấu thời gian, không ghi đè."))
                 if (role == "builder") add(Triple("workspace.remove_blank_lines", "Xóa dòng trống", "Loại bỏ các dòng chỉ chứa khoảng trắng."))
+                if (role == "builder") add(Triple("instabox.status", "Trạng thái InstaBox", "Đọc trạng thái máy cloud đã cấu hình. Mặc định tắt."))
+                if (role == "builder") add(Triple("instabox.files.list", "Liệt kê tệp InstaBox", "Chỉ liệt kê trong /data/home/project."))
+                if (role == "builder") add(Triple("instabox.files.read", "Đọc tệp InstaBox", "Đọc tệp UTF-8 trong workspace, trả SHA-256 để kiểm soát cập nhật."))
+                if (role == "builder") add(Triple("instabox.files.write", "Ghi tệp InstaBox", "Tạo hoặc cập nhật tệp trong workspace bằng SHA-256 kỳ vọng, không ghi đè âm thầm."))
+                if (role == "builder") add(Triple("instabox.exec", "Chạy lệnh InstaBox", "Chạy argv trên VM, không qua shell. Chỉ bật khi thật sự cần terminal."))
+                if (role == "builder") add(Triple("instabox.resources", "Giám sát tài nguyên VM", "Xem CPU, RAM, ổ đĩa và uptime của InstaBox. Chỉ đọc, không thay đổi máy."))
+                if (role == "builder") add(Triple("instabox.project.inspect", "Kiểm tra dự án cloud", "Xem Git status, số lượng tệp và 8 tệp lớn nhất. Chỉ đọc."))
+                if (role == "builder") add(Triple("instabox.files.search", "Tìm nội dung tệp cloud", "Tìm từ khóa trong tên và nội dung tệp, giới hạn quét để tránh tốn RAM."))
+                if (role == "builder") add(Triple("instabox.browser.start", "Khởi động Chrome cloud", "Mở desktop Linux và phiên Chromium trong InstaBox."))
+                if (role == "builder") add(Triple("instabox.browser.open", "Mở trang trong Chrome cloud", "Chỉ mở URL HTTP/HTTPS công khai, chặn localhost và IP literal."))
+                if (role == "builder" || role == "researcher") add(Triple("instabox.browser.tools", "Khám phá browser tools", "Liệt kê công cụ computer-use được template InstaBox cung cấp."))
+                if (role == "builder") add(Triple("instabox.browser.call", "Điều khiển Chrome cloud", "Cho phép quan sát cửa sổ và chạy tối đa 12 bước UI an toàn mỗi lượt."))
+                if (role == "builder" || role == "researcher") add(Triple("instabox.browser.watch", "Theo dõi phiên Chrome", "Watch Loop giới hạn 180 giây, chỉ khi VM đang chạy, không giữ máy thức."))
                 if (role == "researcher") add(Triple("web.search", "Tìm kiếm Internet", "Tra cứu kết quả công khai qua DuckDuckGo."))
                 if (role == "researcher") add(Triple("web.open", "Đọc trang nguồn", "Mở một trang HTTPS công khai và trích nội dung văn bản."))
                 if (role == "researcher") add(Triple("web.search_news", "Tìm tin tức", "Ưu tiên tin tức và diễn biến thời sự."))
@@ -1807,6 +1980,15 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            if (viewModel.stages.isNotEmpty()) {
+                item(key = "mission_trace") {
+                    MissionTraceCard(
+                        stages = viewModel.stages.toList(),
+                        isRunning = viewModel.running,
+                        missionName = viewModel.activeMissionName
+                    )
+                }
+            }
             items(messages.size, key = { messages[it].id }) { index ->
                 ChatMessageBubble(messages[index])
             }
@@ -1827,8 +2009,167 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             factoryBusy = viewModel.agentFactoryBusy,
             factoryStatus = viewModel.agentFactoryStatus,
             onPickAgent = viewModel::insertAgentMention,
-            onCreateAgent = viewModel::createAgentFromTask
+            onCreateAgent = viewModel::createAgentFromTask,
+            onDeleteAgent = viewModel::deleteAgent
         )
+    }
+}
+
+@Composable
+private fun MissionTraceCard(
+    stages: List<AgentStage>,
+    isRunning: Boolean,
+    missionName: String
+) {
+    var expanded by rememberSaveable(missionName) { mutableStateOf(isRunning) }
+    val completed = stages.count { it.status == StageStatus.COMPLETED }
+    val failed = stages.count { it.status == StageStatus.FAILED }
+    val active = stages.count { it.status == StageStatus.RUNNING }
+
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(15.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .border(1.dp, Color(0xFF2B415A), RoundedCornerShape(15.dp))
+    ) {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Timeline, null, tint = Cyan, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "MISSION TRACE",
+                        color = Cyan,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp
+                    )
+                    Text(
+                        missionName.ifBlank { "Agent activity" },
+                        color = White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    when {
+                        isRunning -> "LIVE"
+                        failed > 0 -> "CÓ LỖI"
+                        else -> "ĐÃ DỪNG"
+                    },
+                    color = when {
+                        isRunning -> Cyan
+                        failed > 0 -> Color(0xFFFF8585)
+                        else -> Green
+                    },
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Thu gọn nhật ký" else "Mở nhật ký",
+                    tint = Muted
+                )
+            }
+            Row(
+                modifier = Modifier.padding(start = 13.dp, end = 13.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("${stages.size} bước", color = Muted, fontSize = 9.sp)
+                Text("$completed hoàn tất", color = Green, fontSize = 9.sp)
+                if (active > 0) Text("$active đang chạy", color = Cyan, fontSize = 9.sp)
+                if (failed > 0) Text("$failed lỗi", color = Color(0xFFFF8585), fontSize = 9.sp)
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 13.dp, end = 13.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    stages.takeLast(6).forEach { stage ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .background(
+                                            when (stage.status) {
+                                                StageStatus.COMPLETED -> Green
+                                                StageStatus.RUNNING -> Cyan
+                                                StageStatus.FAILED -> Color(0xFFFF8585)
+                                                StageStatus.WAITING -> Muted
+                                            },
+                                            CircleShape
+                                        )
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text(stage.agent, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    stage.title,
+                                    color = Muted,
+                                    fontSize = 9.sp,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    when (stage.status) {
+                                        StageStatus.COMPLETED -> "XONG"
+                                        StageStatus.RUNNING -> "CHẠY"
+                                        StageStatus.FAILED -> "LỖI"
+                                        StageStatus.WAITING -> "CHỜ"
+                                    },
+                                    color = when (stage.status) {
+                                        StageStatus.COMPLETED -> Green
+                                        StageStatus.RUNNING -> Cyan
+                                        StageStatus.FAILED -> Color(0xFFFF8585)
+                                        StageStatus.WAITING -> Muted
+                                    },
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                stage.detail.take(220),
+                                color = Muted,
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp
+                            )
+                            if (stage.output.isNotBlank()) {
+                                Text(
+                                    stage.output.take(900),
+                                    color = Color(0xFFB8C7DA),
+                                    fontSize = 9.sp,
+                                    lineHeight = 13.sp,
+                                    maxLines = 8,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Panel2)
+                                        .padding(8.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (stages.size > 6) {
+                        Text("Đang hiển thị 6 bước gần nhất.", color = Muted, fontSize = 8.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1866,7 +2207,7 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(viewModel.activeMissionName.ifBlank { "Chưa có nhiệm vụ" }, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Orchestrator quản lý mọi lượt gọi. Agent chỉ trao đổi qua Message Bus, không tự gọi agent khác. Dữ liệu phòng được lưu cục bộ trên thiết bị.",
+                    "Orchestrator quản lý mọi lượt gọi. Agent trao đổi qua Message Bus; relay tùy chọn đồng bộ transcript giữa các thiết bị.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1878,6 +2219,8 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        RoomRelayPanel(viewModel)
         if (viewModel.stages.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text("AGENT STATUS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -2136,11 +2479,14 @@ private fun ChatComposer(
     factoryBusy: Boolean,
     factoryStatus: String,
     onPickAgent: (AgentDefinition) -> Unit,
-    onCreateAgent: (String) -> Unit
+    onCreateAgent: (String) -> Unit,
+    onDeleteAgent: (String) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     var agentMenuExpanded by remember { mutableStateOf(false) }
     var createAgentDialog by remember { mutableStateOf(false) }
+    var manageAgentsDialog by remember { mutableStateOf(false) }
+    var pendingDeleteAgent by remember { mutableStateOf<AgentDefinition?>(null) }
     var agentTaskDraft by remember { mutableStateOf("") }
     val sendInteractionSource = remember { MutableInteractionSource() }
     val sendPressed by sendInteractionSource.collectIsPressedAsState()
@@ -2231,6 +2577,14 @@ private fun ChatComposer(
                             }
                             HorizontalDivider()
                             DropdownMenuItem(
+                                text = { Text("Quản lý / xóa agent đã lưu") },
+                                enabled = agents.isNotEmpty(),
+                                onClick = {
+                                    agentMenuExpanded = false
+                                    manageAgentsDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(if (factoryBusy) "Đang tạo chuyên gia..." else "＋ Tạo agent mới · 50 CR") },
                                 enabled = !factoryBusy,
                                 onClick = {
@@ -2273,6 +2627,52 @@ private fun ChatComposer(
             fontSize = 9.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+
+    if (manageAgentsDialog) {
+        AlertDialog(
+            onDismissRequest = { manageAgentsDialog = false },
+            title = { Text("Agent Vault · ${agents.size}/30") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    agents.forEach { agent ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(agent.name, fontWeight = FontWeight.SemiBold)
+                                Text(agent.description, color = Muted, fontSize = 10.sp, maxLines = 2)
+                            }
+                            TextButton(onClick = { pendingDeleteAgent = agent }) { Text("Xóa", color = Color(0xFFFF7188)) }
+                        }
+                    }
+                    Text("Agent đã xóa sẽ không còn xuất hiện trong danh sách. Credit tạo agent không được hoàn lại.", color = Muted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { manageAgentsDialog = false }) { Text("Đóng") }
+            }
+        )
+    }
+
+    if (pendingDeleteAgent != null) {
+        val target = pendingDeleteAgent!!
+        AlertDialog(
+            onDismissRequest = { pendingDeleteAgent = null },
+            title = { Text("Xóa ${target.name}?") },
+            text = { Text("Hồ sơ agent sẽ bị xóa khỏi Agent Vault trên thiết bị này. Credit đã dùng không được hoàn lại.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteAgent(target.id)
+                    pendingDeleteAgent = null
+                }) { Text("Xóa agent", color = Color(0xFFFF7188)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteAgent = null }) { Text("Hủy") }
+            }
         )
     }
 
