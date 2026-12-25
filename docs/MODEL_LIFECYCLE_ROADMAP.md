@@ -172,3 +172,8 @@ Hugging Face is storage/discovery, not an inference runtime.
 - Shows per-task result, model ID and overall score in Model Hub. This is a small smoke benchmark, not a general intelligence rating or proof of chain-of-thought quality.
 - Does not expose or request private chain-of-thought. It evaluates final answers only.
 - Requires the user to configure and probe an inference endpoint first. It sends four short requests sequentially with bounded response sizes and timeouts.
+
+
+## API-first decision (2026-12-25)
+
+Local model execution is paused. Android llama.cpp/JNI runtime and local agent-provider routing are removed from the active app. Hugging Face remains the model discovery/registry source; inference must use a configured remote OpenAI-compatible API provider. Model downloads, if retained for staging experiments, are not used for on-device inference. Revisit local inference only after a separately validated memory/compute architecture exists.
