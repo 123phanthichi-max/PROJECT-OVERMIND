@@ -543,7 +543,7 @@ internal object InstaBoxClient {
             )
         )
         val safe = JSONObject(args.toString())
-        safe.put("observe", JSONObject().put("include_screenshot", false))
+        safe.put("observe", JSONObject().put("include_screenshot", true))
         return safe
     }
 
@@ -786,16 +786,47 @@ internal object InstaBoxClient {
             val content = result.optJSONArray("content") ?: JSONArray()
             val textParts = mutableListOf<String>()
             var imageCount = 0
+            var desktopObservation = ""
             for (index in 0 until content.length()) {
                 val item = content.optJSONObject(index) ?: continue
                 when (item.optString("type")) {
                     "text" -> textParts.add(item.optString("text").take(8000))
-                    "image" -> imageCount++
+                    "image" -> {
+                        imageCount++
+                        if (desktopObservation.isBlank()) {
+                            val encoded = item.optString("data")
+                            val mimeType = item.optString("mimeType", "image/png")
+                            if (encoded.isNotBlank() && encoded.length <= 10_000_000) {
+                                val frameBytes = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull()
+                                if (frameBytes != null && frameBytes.isNotEmpty() &&
+                                    frameBytes.size <= RollingPerceptionBuffer.DEFAULT_MAX_FRAME_BYTES &&
+                                    mimeType.startsWith("image/")
+                                ) {
+                                    desktopObservation = runCatching {
+                                        val frameBuffer = RollingPerceptionBuffer()
+                                        frameBuffer.publish(frameBytes, System.currentTimeMillis(), mimeType)
+                                        val frame = frameBuffer.latestAfter(0)
+                                            ?: error("Không thể đọc frame desktop vừa nhận.")
+                                        OpenAiCompatibleVisionConsumer(
+                                            context,
+                                            InferenceRouterStore.config(context)
+                                        ).consume(frame, PerceptionState.EMPTY).orEmpty()
+                                    }.getOrElse {
+                                        "Đã nhận screenshot nhưng chưa phân tích được bằng model vision: ${it.message ?: "endpoint chưa hỗ trợ ảnh"}"
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             val summary = buildString {
                 append(textParts.joinToString("\n").take(16_000))
-                if (imageCount > 0) append("\n[Desktop trả về ${imageCount} ảnh; bản xem trực tiếp có thể mở trong dashboard InstaBox.]")
+                if (desktopObservation.isNotBlank()) {
+                    append("\nDESKTOP VISION OBSERVATION:\n").append(desktopObservation.take(2000))
+                } else if (imageCount > 0) {
+                    append("\n[Desktop trả về ${imageCount} ảnh; chưa giải mã được frame để phân tích.]")
+                }
             }.ifBlank { "Browser action đã chạy nhưng không có văn bản đầu ra." }
             InstaBoxToolOutput(!result.optBoolean("isError", false), summary)
         } catch (cancelled: CancellationException) {
