@@ -25,7 +25,7 @@ object ToolPermissionStore {
         val key = "${role}_${tool.replace('.', '_')}"
         val defaultValue = when (tool) {
             "workspace.list", "workspace.read", "workspace.search" -> true
-            "workspace.write" -> role == "builder"
+            "workspace.write" -> false
             "workspace.append" -> false
             "workspace.info", "workspace.copy", "workspace.rename", "workspace.replace", "workspace.insert_line", "workspace.remove_line", "workspace.stats", "workspace.format_text", "workspace.find_once", "workspace.count_matches", "workspace.toc", "workspace.validate_markdown", "workspace.merge_files", "workspace.split_file", "workspace.create_template", "workspace.heading_outline", "workspace.extract_links", "workspace.extract_code", "workspace.word_frequency", "workspace.sort_lines", "workspace.unique_lines", "workspace.reverse_lines", "workspace.prefix_lines", "workspace.suffix_lines", "workspace.filter_lines", "workspace.compare_files", "workspace.backup", "workspace.remove_blank_lines" -> role == "builder"
             "workspace.delete" -> false
