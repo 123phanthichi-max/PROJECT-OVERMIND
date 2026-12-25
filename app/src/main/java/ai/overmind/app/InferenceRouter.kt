@@ -9,6 +9,69 @@ import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class ReasoningBenchmarkCase(
+    val id: String,
+    val prompt: String,
+    val expectedAnswer: String
+)
+
+data class ReasoningBenchmarkItem(
+    val id: String,
+    val expectedAnswer: String,
+    val actualAnswer: String,
+    val correct: Boolean,
+    val latencyMs: Long
+)
+
+data class ReasoningBenchmarkReport(
+    val endpoint: String,
+    val modelId: String,
+    val items: List<ReasoningBenchmarkItem>,
+    val completedAtEpochMs: Long
+) {
+    val correctCount: Int get() = items.count { it.correct }
+    val totalCount: Int get() = items.size
+    val scorePercent: Int get() = if (totalCount == 0) 0 else correctCount * 100 / totalCount
+}
+
+object ReasoningBenchmarkPolicy {
+    val cases = listOf(
+        ReasoningBenchmarkCase(
+            "multi_step_arithmetic",
+            "A shop has 3 boxes with 8 pencils in each box. It sells 5 pencils. How many pencils remain? Return exactly one line: ANSWER: <number>",
+            "19"
+        ),
+        ReasoningBenchmarkCase(
+            "logical_entailment",
+            "Premise 1: Every tulip is a flower. Premise 2: Some flowers fade quickly. Does it logically follow that some tulips fade quickly? Answer YES or NO. Return exactly one line: ANSWER: <YES or NO>",
+            "NO"
+        ),
+        ReasoningBenchmarkCase(
+            "number_sequence",
+            "Find the next number in the sequence 2, 6, 12, 20, 30. Return exactly one line: ANSWER: <number>",
+            "42"
+        ),
+        ReasoningBenchmarkCase(
+            "time_calculation",
+            "A meeting starts at 14:35 and lasts 1 hour 50 minutes. What time does it end in 24-hour format? Return exactly one line: ANSWER: HH:MM",
+            "16:25"
+        )
+    )
+
+    fun extractAnswer(response: String): String =
+        Regex("(?im)^\\s*ANSWER\\s*:\\s*(.*?)\\s*$")
+            .findAll(response)
+            .lastOrNull()
+            ?.groupValues?.getOrNull(1)
+            ?.trim()
+            ?.trimEnd('.', '!', '?')
+            .orEmpty()
+
+    fun isCorrect(actual: String, expected: String): Boolean =
+        actual.trim().uppercase().replace(Regex("\\s+"), "") ==
+            expected.trim().uppercase().replace(Regex("\\s+"), "")
+}
+
 data class InferenceEndpointConfig(
     val baseUrl: String,
     val modelId: String
@@ -224,4 +287,79 @@ object InferenceRouter {
                 connection.disconnect()
             }
         }
+    suspend fun reasoningBenchmark(
+        context: Context,
+        config: InferenceEndpointConfig
+    ): ReasoningBenchmarkReport = withContext(Dispatchers.IO) {
+        require(InferenceRouterPolicy.isAllowedBaseUrl(config.baseUrl)) {
+            "Endpoint phải dùng HTTPS (HTTP chỉ cho localhost)."
+        }
+        require(config.modelId.isNotBlank() && config.modelId.length <= 300) {
+            "Model ID không hợp lệ."
+        }
+        val items = ReasoningBenchmarkPolicy.cases.map { testCase ->
+            val payload = JSONObject()
+                .put("model", config.modelId)
+                .put("messages", JSONArray().put(
+                    JSONObject().put(
+                        "role", "user"
+                    ).put(
+                        "content",
+                        testCase.prompt + "\\nDo not include explanations. Follow the exact ANSWER format."
+                    )
+                ))
+                .put("temperature", 0)
+                .put("max_tokens", 80)
+                .put("stream", false)
+            val connection = (URL(config.baseUrl.trimEnd('/') + "/chat/completions")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10000
+                readTimeout = 45000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "PROJECT-OVERMIND/ReasoningBenchmark")
+                instanceFollowRedirects = false
+                ApiKeyVault.load(context, "custom")?.takeIf { it.isNotBlank() }?.let {
+                    setRequestProperty("Authorization", "Bearer $it")
+                }
+            }
+            try {
+                val started = SystemClock.elapsedRealtime()
+                connection.outputStream.use {
+                    it.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    val detail = runCatching { readLimited(connection.errorStream, 500) }.getOrDefault("")
+                    error("Bài thử ${testCase.id}: endpoint trả HTTP $code. $detail")
+                }
+                val body = readLimited(connection.inputStream, 256_000)
+                val latency = (SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
+                val json = JSONObject(body)
+                val message = json.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                val responseText = message?.optString("content").orEmpty()
+                require(responseText.isNotBlank()) { "Bài thử ${testCase.id}: model trả nội dung rỗng." }
+                val answer = ReasoningBenchmarkPolicy.extractAnswer(responseText)
+                ReasoningBenchmarkItem(
+                    id = testCase.id,
+                    expectedAnswer = testCase.expectedAnswer,
+                    actualAnswer = answer,
+                    correct = ReasoningBenchmarkPolicy.isCorrect(answer, testCase.expectedAnswer),
+                    latencyMs = latency
+                )
+            } finally {
+                connection.disconnect()
+            }
+        }
+        ReasoningBenchmarkReport(
+            endpoint = config.baseUrl.trimEnd('/'),
+            modelId = config.modelId,
+            items = items,
+            completedAtEpochMs = System.currentTimeMillis()
+        )
+    }
+
 }
