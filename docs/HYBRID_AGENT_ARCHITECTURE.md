@@ -31,7 +31,7 @@ This profile is advisory routing metadata, not a capability grant. The Commander
 
 ## Credit
 
-Each permitted tool invocation costs 10 local demo credits. There is no fixed per-task tool-call count; the remaining balance is the budget. Exact repeated requests are stopped to prevent duplicate loops. A failed runtime attempt is charged because execution was invoked. Permission and role checks happen before debit. This client-side balance is not tamper-resistant billing; public monetization requires a server-authoritative ledger with idempotency.
+Each permitted tool invocation costs 10 local demo credits. There is no fixed per-task tool-call count; the remaining balance is the budget. Exact repeated requests are stopped to prevent duplicate loops. A missing permission or insufficient credit stops the agent loop immediately instead of allowing it to keep requesting alternate tools. A failed runtime attempt is charged because execution was invoked. Permission and role checks happen before debit. This client-side balance is not tamper-resistant billing; public monetization requires a server-authoritative ledger with idempotency.
 
 ## Limitations
 
