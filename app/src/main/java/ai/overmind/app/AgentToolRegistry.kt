@@ -8,7 +8,8 @@ import kotlinx.coroutines.CancellationException
 data class AgentToolResult(
     val toolName: String,
     val success: Boolean,
-    val summary: String
+    val summary: String,
+    val stopAgentLoop: Boolean = false
 ) {
     fun auditLine(): String = "[TOOL ${if (success) "SUCCESS" else "BLOCKED"}] $toolName: $summary"
 }
@@ -249,7 +250,7 @@ object AgentToolRegistry {
         onProgress: suspend (String) -> Unit = {}
     ): AgentToolResult? {
         if (role !in validRoles) {
-            return AgentToolResult("invalid_role", false, "Vai trò không nằm trong allowlist; mọi công cụ đều bị từ chối.")
+            return AgentToolResult("invalid_role", false, "Vai trò không nằm trong allowlist; mọi công cụ đều bị từ chối.", stopAgentLoop = true)
         }
         var insideCodeFence = false
         var requestLine: String? = null
@@ -289,12 +290,12 @@ object AgentToolRegistry {
                 else -> false
             }
             if (!roleAllowed || !ToolPermissionStore.isAllowed(context, role, name)) {
-                return AgentToolResult(name.ifBlank { "unknown" }, false, "Công cụ này đang bị tắt hoặc không được cấp cho vai trò $role trong Permission Center.")
+                return AgentToolResult(name.ifBlank { "unknown" }, false, "Công cụ này đang bị tắt hoặc không được cấp cho vai trò $role trong Permission Center.", stopAgentLoop = true)
             }
             // Debit atomically only after role/permission validation. A runtime failure
             // still costs credits because the permitted tool invocation was attempted.
             if (!CreditStore.chargeExact(context, 10)) {
-                return AgentToolResult(name, false, "Không đủ 10 credit để gọi công cụ. Chưa thực thi.")
+                return AgentToolResult(name, false, "Không đủ 10 credit để gọi công cụ. Chưa thực thi.", stopAgentLoop = true)
             }
             when (name) {
                 "workspace.list" -> listFiles(context)
