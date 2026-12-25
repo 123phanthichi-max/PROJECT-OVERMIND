@@ -77,10 +77,11 @@ object TerminalCommandPolicy {
 }
 
 @Composable
-fun TerminalScreen(padding: PaddingValues) {
+fun TerminalScreen(padding: PaddingValues, onOpenRoom: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var command by remember { mutableStateOf("git status --short") }
+    var roomCode by remember { mutableStateOf(RoomRelayStore.roomId(context)) }
     var busy by remember { mutableStateOf(false) }
     var machineState by remember { mutableStateOf("Chưa kiểm tra kết nối") }
     var statusMessage by remember { mutableStateOf("") }
@@ -131,6 +132,23 @@ fun TerminalScreen(padding: PaddingValues) {
                 }
             }
         }
+
+        OutlinedTextField(
+            value = roomCode,
+            onValueChange = { roomCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(12) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Mã phòng để tham gia từ Terminal") },
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                runCatching { RoomRelayStore.saveRoomId(context, roomCode) }
+                    .onSuccess { onOpenRoom() }
+                    .onFailure { statusMessage = it.message ?: "Mã phòng không hợp lệ." }
+            },
+            enabled = roomCode.length == 12,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Lưu mã và mở Agent Room") }
 
         Text("LỆNH NHANH", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
         LazyColumn(
