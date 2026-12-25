@@ -589,6 +589,7 @@ private fun ModelTransferPanel(context: Context) {
 private fun ModelIntelligencePanel() {
     var repoId by remember { mutableStateOf("Qwen/Qwen3-4B") }
     var report by remember { mutableStateOf<ModelIntelligenceReport?>(null) }
+    var benchmarkReport by remember { mutableStateOf<ReasoningBenchmarkReport?>(null) }
     var status by remember { mutableStateOf("Phân tích metadata và chat template. Không tải trọng số model.") }
     var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -598,7 +599,7 @@ private fun ModelIntelligencePanel() {
             Text("MODEL INTELLIGENCE ANALYZER", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
             Text("Kiểm tra khả năng reasoning", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
-                value = repoId, onValueChange = { repoId = it; report = null },
+                value = repoId, onValueChange = { repoId = it; report = null; benchmarkReport = null },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Hugging Face model ID") }
             )
@@ -623,6 +624,42 @@ private fun ModelIntelligencePanel() {
                 Text("GGUF: ${if (result.hasGgufTag) "Có tag GGUF" else "Chưa xác nhận"}", fontSize = 12.sp)
                 result.evidence.forEach { Text("• $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(result.warning, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+            }
+            val route = InferenceRouterStore.config(context)
+            val routeReady = route.baseUrl.isNotBlank() && route.modelId.isNotBlank()
+            Button(
+                enabled = !busy && routeReady,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    status = "Đang chạy 4 bài thử qua inference route đã cấu hình…"
+                    scope.launch {
+                        runCatching { InferenceRouter.reasoningBenchmark(context, route) }
+                            .onSuccess {
+                                benchmarkReport = it
+                                status = "Benchmark hoàn tất. Kết quả chỉ phản ánh 4 bài thử ngắn này."
+                            }
+                            .onFailure {
+                                status = it.message ?: "Không thể chạy benchmark reasoning."
+                            }
+                        busy = false
+                    }
+                }
+            ) { Text(if (busy) "Đang chạy…" else "Chạy benchmark reasoning") }
+            if (!routeReady) {
+                Text("Hãy cấu hình và kiểm tra inference endpoint trong Inference Router trước.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            benchmarkReport?.let { result ->
+                Text("KẾT QUẢ: \${result.correctCount}/\${result.totalCount} đúng (\${result.scorePercent}%)", fontWeight = FontWeight.Bold)
+                Text("Model: \${result.modelId}", fontSize = 11.sp)
+                result.items.forEach { item ->
+                    Text(
+                        "\${if (item.correct) "✓" else "✗"} \${item.id}: \${item.actualAnswer.ifBlank { "Không trả ANSWER" }} (đáp án: \${item.expectedAnswer})",
+                        fontSize = 11.sp,
+                        color = if (item.correct) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+                Text("Bài thử nhỏ, không phải chứng nhận năng lực reasoning tổng quát.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
