@@ -62,6 +62,7 @@ object AgentOrchestrator {
 
         val missionId = UUID.randomUUID().toString()
         val cleanMission = mission.trim().take(12000)
+        val hybridProfile = HybridAgentEngine.classify(cleanMission)
         val configurationIssues = AgentRouteStore.validate(context)
         require(configurationIssues.isEmpty()) {
             "Cấu hình Agent chưa hoàn tất:\n" + configurationIssues.joinToString("\n")
@@ -76,7 +77,7 @@ object AgentOrchestrator {
 
         // Persist the mission identity before the first model request so an app
         // restart can restore the exact in-progress mission, not a generic label.
-        publishBus("User", "Swarm", "Bắt đầu mission: $cleanMission")
+        publishBus("User", "Swarm", "Bắt đầu mission · HYBRID ${hybridProfile.kind}/${hybridProfile.brainTier} · CONTROLLED: $cleanMission")
 
         suspend fun runRole(
             id: String,
@@ -118,7 +119,7 @@ object AgentOrchestrator {
                 )
             )
             return try {
-                val toolAwarePrompt = AgentIdentityBoundary.apply(systemPrompt + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole))
+                val toolAwarePrompt = AgentIdentityBoundary.apply(systemPrompt + "\n\n" + hybridProfile.promptContext() + "\n\n" + AgentToolRegistry.instructionsFor(context, routeRole))
                 val firstOutput = ApiCompatibleClient.chat(
                     context = context,
                     history = listOf("user" to agentInput),
