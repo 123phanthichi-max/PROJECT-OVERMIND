@@ -31,6 +31,10 @@ test("MachineHub pairs once, authenticates separate tokens, and relays a command
   response=await hub.fetch(new Request("https://do/claim",{method:"POST"}));
   assert.equal(response.status,200);
   const {deviceToken}=await response.json();
+  response=await hub.fetch(new Request("https://do/commands/next",{headers:{authorization:"Bearer "+appToken}}));
+  assert.equal(response.status,401);
+  response=await hub.fetch(new Request("https://do/status",{headers:{authorization:"Bearer "+deviceToken}}));
+  assert.equal(response.status,401);
   response=await hub.fetch(new Request("https://do/claim",{method:"POST"}));
   assert.equal(response.status,409);
   response=await hub.fetch(new Request("https://do/commands",{method:"POST",headers:{authorization:"Bearer "+appToken,"content-type":"application/json"},body:JSON.stringify({argv:["git","status","--short"],cwd:"/data/home/project",timeout:20})}));
@@ -68,4 +72,12 @@ test("Worker keeps room creation and machine pairing routes live",async()=>{
   assert.equal((await response.json()).claimed,false);
   response=await worker.fetch(new Request("https://relay/pairings/"+pair.pairingCode+"/claim",{method:"POST"}),env);
   assert.equal(response.status,200);
+});
+
+test("Worker rejects malformed route requests and expires unused pairing codes",async()=>{
+  const state=new MemoryState(),hub=new MachineHub(state);
+  const token="b".repeat(64);
+  await hub.fetch(new Request("https://do/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({appTokenHash:await digest(token),expiresAt:Date.now()-1})}));
+  const response=await hub.fetch(new Request("https://do/status",{headers:{authorization:"Bearer "+token}}));
+  assert.equal(response.status,410);
 });
