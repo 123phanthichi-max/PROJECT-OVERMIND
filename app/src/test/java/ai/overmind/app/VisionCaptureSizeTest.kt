@@ -5,7 +5,7 @@ import org.junit.Test
 
 class VisionCaptureSizeTest {
     @Test fun fitsPortraitCaptureAndDensityWithinMaximumEdge() {
-        assertEquals(VisionCaptureSize(573, 1280, 223), VisionCaptureSize.fit(1080, 2408, 420, 1280))
+        assertEquals(VisionCaptureSize(574, 1280, 223), VisionCaptureSize.fit(1080, 2408, 420, 1280))
     }
 
     @Test fun fitsLandscapeCaptureAndDensityWithinMaximumEdge() {
