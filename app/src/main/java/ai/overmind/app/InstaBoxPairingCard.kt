@@ -49,7 +49,7 @@ fun InstaBoxPairingCard() {
         while (isActive) {
             runCatching { InstaBoxPairingClient.status(context) }
                 .onSuccess { state ->
-                    status = if (state.claimed) "ĐÃ GHÉP ĐÔI · Bridge đang/đã kết nối" else "Đang chờ InstaBox Terminal nhận mã..."
+                    status = when { state.online -> "ĐÃ KẾT NỐI · Bridge đang hoạt động"; state.claimed -> "Đã ghép đôi nhưng bridge đang ngoại tuyến"; else -> "Đang chờ InstaBox Terminal nhận mã..." }
                 }
                 .onFailure { status = it.message ?: "Chưa liên lạc được relay." }
             delay(3000)
