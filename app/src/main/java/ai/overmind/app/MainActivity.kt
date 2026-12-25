@@ -2202,7 +2202,7 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(viewModel.activeMissionName.ifBlank { "Chưa có nhiệm vụ" }, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Orchestrator quản lý mọi lượt gọi. Agent chỉ trao đổi qua Message Bus, không tự gọi agent khác. Dữ liệu phòng được lưu cục bộ trên thiết bị.",
+                    "Orchestrator quản lý mọi lượt gọi. Agent trao đổi qua Message Bus; relay tùy chọn đồng bộ transcript giữa các thiết bị.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2214,6 +2214,8 @@ private fun AgentRoomScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        RoomRelayPanel(viewModel)
         if (viewModel.stages.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text("AGENT STATUS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
