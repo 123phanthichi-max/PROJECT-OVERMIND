@@ -99,7 +99,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Terminal("Terminal", Icons.Rounded.Terminal),
     Workspace("Files", Icons.Rounded.FolderOpen),
     Models("Models", Icons.Rounded.Psychology),
-    Vision("Vision", Icons.Rounded.Visibility),
+    Computer("Computer", Icons.Rounded.Computer),
     Settings("API", Icons.Rounded.Settings),
     Access("Access", Icons.Rounded.AdminPanelSettings)
 }
@@ -129,7 +129,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                     contentColor = White,
                     tonalElevation = 0.dp
                 ) {
-                    listOf(Tab.Chat, Tab.Workspace, Tab.Models, Tab.Vision, Tab.Settings, Tab.Access).forEach { tab ->
+                    listOf(Tab.Chat, Tab.Workspace, Tab.Models, Tab.Computer, Tab.Settings, Tab.Access).forEach { tab ->
                         val isSelected = selected == tab
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.16f else 1f,
@@ -191,7 +191,7 @@ private fun OvermindApp(swarmViewModel: SwarmViewModel) {
                             Tab.Terminal -> TerminalScreen(padding) { selected = Tab.Room }
                             Tab.Workspace -> WorkspaceScreen(padding)
                             Tab.Models -> ModelHubScreen(padding)
-                            Tab.Vision -> VisionControlScreen(padding)
+                            Tab.Computer -> InstaBoxComputerScreen(padding)
                         }
                     }
                 }
