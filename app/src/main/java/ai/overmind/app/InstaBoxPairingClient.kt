@@ -73,7 +73,7 @@ object InstaBoxPairingStore {
     }
 }
 
-object InstaBoxPairingClient {
+internal object InstaBoxPairingClient {
     private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
     private const val BRIDGE_SOURCE = "https://raw.githubusercontent.com/123phanthichi-max/PROJECT-OVERMIND/feature/instabox-terminal-worker/infra/instabox-worker/bridge.py"
 
