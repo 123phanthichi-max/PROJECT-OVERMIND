@@ -799,7 +799,6 @@ fun ModelHubScreen(padding: PaddingValues) {
         item { ModelIntelligencePanel() }
         item { ModelLibraryPanel(context) }
         item { ModelTransferPanel(context) }
-        item { LlamaCppRuntimePanel(context) }
         item { InferenceRouterPanel(context) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
