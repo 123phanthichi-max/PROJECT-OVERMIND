@@ -483,7 +483,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                     val agentReply = ApiCompatibleClient.chat(
                         context = appContext,
                         history = agentHistory,
-                        systemPrompt = agent.systemPrompt,
+                        systemPrompt = AgentIdentityBoundary.apply(agent.systemPrompt),
                         route = AgentModelRoute(agent.providerId, agent.model)
                     )
                     if (requestGeneration != chatGeneration) return@launch
@@ -494,7 +494,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 val rawDecision = ApiCompatibleClient.chat(
                     context = appContext,
                     history = history,
-                    systemPrompt = chatSystemPrompt,
+                    systemPrompt = AgentIdentityBoundary.apply(chatSystemPrompt),
                     route = route
                 )
                 if (requestGeneration != chatGeneration) return@launch
