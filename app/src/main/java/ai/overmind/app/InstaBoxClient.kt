@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -874,7 +875,11 @@ internal object InstaBoxClient {
                     .put("steps", JSONArray().put(
                         JSONObject().put("tool", "get_window_state").put("args", JSONObject())
                     ))
-                val captured = browserCall(context, "run_steps", args)
+                val remainingBeforeCapture = deadline - System.currentTimeMillis()
+                if (remainingBeforeCapture <= 0) break
+                val captured = withTimeout(minOf(60_000L, remainingBeforeCapture)) {
+                    browserCall(context, "run_steps", args)
+                }
                 val elapsed = (cycleStarted - startedAt) / 1000
                 val observation = "T+" + elapsed + " s · " + captured.summary.take(1800)
                 observations.add(observation)
