@@ -61,7 +61,6 @@ object TerminalCommandPolicy {
         "Python version" to listOf("python3", "--version"),
         "Java version" to listOf("java", "-version"),
         "Gradle version" to listOf("gradle", "--version"),
-        "run Gradle tests" to listOf("gradle", "test")
     )
 
     fun presets(): List<Pair<String, String>> = commands.map { it.key to it.value.joinToString(" ") }

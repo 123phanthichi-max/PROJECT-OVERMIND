@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -75,7 +74,7 @@ object RoomRelayStore {
             "Relay phải là URL HTTPS công khai, không chứa đường dẫn, query hoặc thông tin đăng nhập."
         }
         val host = uri.host.lowercase()
-        require(host != "localhost" && !host.endsWith(".local") &&
+        require(host != "localhost" && !host.endsWith(".local") && !host.contains(":") &&
             !Regex("^(?:[0-9.]+|\\[[0-9a-f:]+\\])$", RegexOption.IGNORE_CASE).matches(host)) {
             "Không cho phép địa chỉ nội bộ hoặc IP trực tiếp."
         }
