@@ -39,6 +39,11 @@ fun LlamaCppRuntimePanel(context: Context) {
             var version by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) { version = runCatching { LlamaCppRuntime.version() }.getOrNull() }
             Text(version ?: "Native runtime chưa sẵn sàng hoặc chưa được build.", style = MaterialTheme.typography.labelSmall)
+            OutlinedButton(enabled = !busy, onClick = {
+                entries = ModelLibraryStore.list(context).filter { it.engine == ModelEngine.LLAMA_CPP }
+                if (entries.none { it.relativePath == selectedPath }) selectedPath = entries.firstOrNull()?.relativePath.orEmpty()
+                status = "Đã làm mới danh sách GGUF đã xác minh."
+            }) { Text("Làm mới thư viện model") }
             OutlinedButton(onClick = { expanded = true }, enabled = entries.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(selected?.let { "${it.repoId} · ${it.filename}" } ?: "Chưa có GGUF đã xác minh")
             }
