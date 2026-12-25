@@ -305,7 +305,7 @@ object InferenceRouter {
                         "role", "user"
                     ).put(
                         "content",
-                        testCase.prompt + "\\nDo not include explanations. Follow the exact ANSWER format."
+                        testCase.prompt + "\nDo not include explanations. Follow the exact ANSWER format."
                     )
                 ))
                 .put("temperature", 0)
