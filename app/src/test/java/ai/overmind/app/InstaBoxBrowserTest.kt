@@ -116,16 +116,16 @@ class InstaBoxBrowserTest {
 
     @Test
     fun acceptsBoundedWatchLoop() {
-        InstaBoxClient.validateWatchBounds(60, 15)
+        InstaBoxClient.validateWatchBounds(60, 1)
     }
 
     @Test
     fun rejectsUnboundedOrTooFrequentWatchLoops() {
         listOf(
-            14 to 15,
-            181 to 15,
-            60 to 14,
-            60 to 61,
+            4 to 1,
+            181 to 1,
+            60 to 0,
+            60 to 6,
             30 to 60
         ).forEach { (duration, interval) ->
             assertThrows(IllegalArgumentException::class.java) {
