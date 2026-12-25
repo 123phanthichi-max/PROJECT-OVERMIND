@@ -87,7 +87,7 @@ class MediaProjectionVisionService : Service() {
         )
         val width = captureSize.width
         val height = captureSize.height
-        val density = metrics.densityDpi
+        val density = captureSize.densityDpi
         // Cap the VirtualDisplay itself, not just the later JPEG. This avoids
         // allocating a full-resolution RGBA image on memory-constrained phones.
         val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
