@@ -50,6 +50,20 @@ class InstaBoxClientTest {
     }
 
     @Test
+    fun desktopVisualWatchAllowsOneFpsButKeepsStrictBounds() {
+        InstaBoxClient.validateWatchBounds(30, 1)
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.validateWatchBounds(30, 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.validateWatchBounds(30, 6)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InstaBoxClient.validateWatchBounds(181, 1)
+        }
+    }
+
+    @Test
     fun trimsAndAcceptsFileSearchQuery() {
         assertEquals("TODO", InstaBoxClient.validateSearchQuery("  TODO  "))
     }
