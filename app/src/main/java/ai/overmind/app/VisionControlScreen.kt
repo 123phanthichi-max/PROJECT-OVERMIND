@@ -23,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,12 @@ fun VisionControlScreen(padding: PaddingValues) {
     }
     var lastError by remember {
         mutableStateOf(prefs.getString(MediaProjectionVisionService.KEY_LAST_ERROR, null).orEmpty())
+    }
+    var reflexEnabled by remember {
+        mutableStateOf(prefs.getBoolean(MediaProjectionVisionService.KEY_REFLEX_ENABLED, false))
+    }
+    var lastReflex by remember {
+        mutableStateOf(prefs.getString(MediaProjectionVisionService.KEY_LAST_REFLEX, null).orEmpty())
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -92,6 +99,28 @@ fun VisionControlScreen(padding: PaddingValues) {
                 Text("Endpoint: ${config.baseUrl.ifBlank { "Chưa cấu hình" }}")
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 if (lastError.isNotBlank()) Text("Lỗi gần nhất: $lastError", color = MaterialTheme.colorScheme.error)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Phản xạ chẩn đoán tự động", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Chỉ đọc trạng thái VM hoặc CPU/RAM/disk khi phát hiện lỗi kết nối hay cảnh báo tài nguyên.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = reflexEnabled,
+                        onCheckedChange = { enabled ->
+                            reflexEnabled = enabled
+                            prefs.edit().putBoolean(MediaProjectionVisionService.KEY_REFLEX_ENABLED, enabled).apply()
+                        }
+                    )
+                }
+                if (lastReflex.isNotBlank()) {
+                    Text("Phản xạ gần nhất: $lastReflex", style = MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = !running && config.baseUrl.isNotBlank() && config.modelId.isNotBlank(),
@@ -136,6 +165,8 @@ fun VisionControlScreen(padding: PaddingValues) {
                 OutlinedButton(onClick = {
                     observation = prefs.getString(MediaProjectionVisionService.KEY_LATEST_OBSERVATION, null).orEmpty()
                     lastError = prefs.getString(MediaProjectionVisionService.KEY_LAST_ERROR, null).orEmpty()
+                    lastReflex = prefs.getString(MediaProjectionVisionService.KEY_LAST_REFLEX, null).orEmpty()
+                    reflexEnabled = prefs.getBoolean(MediaProjectionVisionService.KEY_REFLEX_ENABLED, reflexEnabled)
                     running = prefs.getBoolean(MediaProjectionVisionService.KEY_RUNNING, running)
                     status = if (running) "Đang cập nhật trạng thái từ dịch vụ." else "Dịch vụ hiện đang dừng."
                 }) { Text("Làm mới trạng thái") }
@@ -144,7 +175,7 @@ fun VisionControlScreen(padding: PaddingValues) {
 
         Spacer(Modifier.height(4.dp))
         Text(
-            "Quyền chia sẻ màn hình do Android hỏi mỗi phiên. OVERMIND không âm thầm ghi màn hình; ảnh chỉ được giữ trong RAM của pipeline và gửi tới endpoint bạn đã cấu hình.",
+            "Quyền chia sẻ màn hình do Android hỏi mỗi phiên. Ảnh chỉ được giữ trong RAM và gửi tới endpoint bạn cấu hình. Phản xạ mặc định tắt; khi bật, chỉ dùng công cụ đọc trạng thái/tài nguyên đã được cấp quyền trong Permission Center và mỗi lần gọi tiêu thụ 1 credit.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
