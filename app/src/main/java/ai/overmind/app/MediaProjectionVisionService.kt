@@ -80,9 +80,16 @@ class MediaProjectionVisionService : Service() {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val width = metrics.widthPixels.coerceAtLeast(1)
-        val height = metrics.heightPixels.coerceAtLeast(1)
+        val captureSize = VisionCaptureSize.fit(
+            metrics.widthPixels,
+            metrics.heightPixels,
+            MAX_CAPTURE_EDGE_PX
+        )
+        val width = captureSize.width
+        val height = captureSize.height
         val density = metrics.densityDpi
+        // Cap the VirtualDisplay itself, not just the later JPEG. This avoids
+        // allocating a full-resolution RGBA image on memory-constrained phones.
         val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         reader = imageReader
         activeProjection.registerCallback(object : MediaProjection.Callback() {
@@ -249,5 +256,6 @@ class MediaProjectionVisionService : Service() {
         const val KEY_LAST_OBSERVED_AT = "last_observed_at"
         const val KEY_LAST_ERROR = "last_error"
         private const val NOTIFICATION_ID = 4201
+        private const val MAX_CAPTURE_EDGE_PX = 1280
     }
 }
