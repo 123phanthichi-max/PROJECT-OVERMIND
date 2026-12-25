@@ -83,6 +83,7 @@ class MediaProjectionVisionService : Service() {
         val captureSize = VisionCaptureSize.fit(
             metrics.widthPixels,
             metrics.heightPixels,
+            metrics.densityDpi,
             MAX_CAPTURE_EDGE_PX
         )
         val width = captureSize.width
