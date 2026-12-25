@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
@@ -37,6 +38,8 @@ class MediaProjectionVisionService : Service() {
     private var display: VirtualDisplay? = null
     private var worker: RollingPerceptionWorker? = null
     private var pipelineScope: CoroutineScope? = null
+    private val reflexGate = VisionReflexGate()
+    @Volatile private var reflexInFlight = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -132,6 +135,46 @@ class MediaProjectionVisionService : Service() {
                     .putLong(KEY_LAST_OBSERVED_AT, state.updatedAtMs)
                     .apply()
                 updateNotification("Đang quan sát · 1 FPS")
+                val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                if (prefs.getBoolean(KEY_REFLEX_ENABLED, false)) {
+                    val action = VisionReflexPolicy.detect(state.facts["latest_observation"].orEmpty())
+                    val scopeForReflex = pipelineScope
+                    if (action != null && !reflexInFlight &&
+                        reflexGate.tryAcquire(action, System.currentTimeMillis()) &&
+                        scopeForReflex != null
+                    ) {
+                        reflexInFlight = true
+                        scopeForReflex.launch {
+                            try {
+                                if (!ToolPermissionStore.isAllowed(this@MediaProjectionVisionService, "builder", action.toolName)) {
+                                    prefs.edit().putString(
+                                        KEY_LAST_REFLEX,
+                                        "Đã nhận diện: ${action.reason} Chưa chạy vì quyền ${action.toolName} đang tắt trong Permission Center."
+                                    ).apply()
+                                    return@launch
+                                }
+                                val result = AgentToolRegistry.executeCall(
+                                    context = this@MediaProjectionVisionService,
+                                    role = "builder",
+                                    toolName = action.toolName,
+                                    arguments = org.json.JSONObject()
+                                )
+                                prefs.edit().putString(
+                                    KEY_LAST_REFLEX,
+                                    result?.let { "${it.auditLine()} · ${it.summary}" }
+                                        ?: "Không có kết quả công cụ."
+                                ).apply()
+                            } catch (error: Exception) {
+                                prefs.edit().putString(
+                                    KEY_LAST_REFLEX,
+                                    "Phản xạ thất bại: ${error.message ?: "lỗi không xác định"}"
+                                ).apply()
+                            } finally {
+                                reflexInFlight = false
+                            }
+                        }
+                    }
+                }
             },
             onError = { message ->
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -256,6 +299,8 @@ class MediaProjectionVisionService : Service() {
         const val KEY_LATEST_OBSERVATION = "latest_observation"
         const val KEY_LAST_OBSERVED_AT = "last_observed_at"
         const val KEY_LAST_ERROR = "last_error"
+        const val KEY_REFLEX_ENABLED = "reflex_enabled"
+        const val KEY_LAST_REFLEX = "last_reflex"
         private const val NOTIFICATION_ID = 4201
         private const val MAX_CAPTURE_EDGE_PX = 1280
     }
