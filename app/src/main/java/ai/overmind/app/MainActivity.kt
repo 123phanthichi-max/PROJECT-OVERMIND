@@ -874,7 +874,7 @@ private fun ApiSettingsScreen(padding: PaddingValues, viewModel: SwarmViewModel)
             }
         }
 
-        InstaBoxConnectionCard()
+        InstaBoxPairingCard()
 
         Text("AGENT WORKSPACE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         listOf(
