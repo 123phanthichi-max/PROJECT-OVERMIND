@@ -94,6 +94,8 @@ class RollingPerceptionWorker(
                     throw cancelled
                 } catch (error: Exception) {
                     onError(error.message ?: "Vision model xử lý khung hình thất bại.")
+                } finally {
+                    lastProcessedSequence = maxOf(lastProcessedSequence, frame.sequence)
                 }
                 // If newer frames arrived during inference, process only the newest one.
                 if (buffer.snapshot().latestSequence > lastProcessedSequence) wakeups.trySend(Unit)
@@ -174,16 +176,33 @@ class OpenAiCompatibleVisionConsumer(
             if (code !in 200..299) {
                 val detail = runCatching {
                     connection.errorStream?.use { stream ->
-                        val bytes = stream.readNBytes( minOf(maxResponseBytes, 4096) )
-                        String(bytes, Charsets.UTF_8)
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(1024)
+                        var total = 0
+                        val limit = minOf(maxResponseBytes, 4096)
+                        while (total < limit) {
+                            val count = stream.read(buffer, 0, minOf(buffer.size, limit - total))
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            total += count
+                        }
+                        String(output.toByteArray(), Charsets.UTF_8)
                     }.orEmpty()
                 }.getOrDefault("")
                 error("Vision endpoint trả HTTP $code. $detail")
             }
             val body = connection.inputStream.use { stream ->
-                val bytes = stream.readNBytes(maxResponseBytes + 1)
-                require(bytes.size <= maxResponseBytes) { "Vision response vượt giới hạn." }
-                String(bytes, Charsets.UTF_8)
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = stream.read(buffer, 0, minOf(buffer.size, maxResponseBytes - total + 1))
+                    if (count < 0) break
+                    total += count
+                    require(total <= maxResponseBytes) { "Vision response vượt giới hạn." }
+                    output.write(buffer, 0, count)
+                }
+                String(output.toByteArray(), Charsets.UTF_8)
             }
             JSONObject(body).optJSONArray("choices")?.optJSONObject(0)
                 ?.optJSONObject("message")?.optString("content")
