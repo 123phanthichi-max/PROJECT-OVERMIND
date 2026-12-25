@@ -65,6 +65,7 @@ object ReasoningBenchmarkPolicy {
             ?.groupValues?.getOrNull(1)
             ?.trim()
             ?.trimEnd('.', '!', '?')
+            ?.uppercase()
             .orEmpty()
 
     fun isCorrect(actual: String, expected: String): Boolean =
