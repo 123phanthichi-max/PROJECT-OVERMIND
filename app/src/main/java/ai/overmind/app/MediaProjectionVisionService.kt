@@ -87,7 +87,7 @@ class MediaProjectionVisionService : Service() {
         reader = imageReader
         activeProjection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                stopCapture()
+                stopCapture(stopProjection = false)
                 stopSelf()
             }
         }, null)
@@ -215,7 +215,7 @@ class MediaProjectionVisionService : Service() {
             .notify(NOTIFICATION_ID, buildNotification(text))
     }
 
-    private fun stopCapture() {
+    private fun stopCapture(stopProjection: Boolean = true) {
         worker?.stop()
         worker = null
         pipelineScope?.cancel()
@@ -226,7 +226,7 @@ class MediaProjectionVisionService : Service() {
         reader = null
         val oldProjection = projection
         projection = null
-        oldProjection?.stop()
+        if (stopProjection) oldProjection?.stop()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_RUNNING, false)
             .apply()
