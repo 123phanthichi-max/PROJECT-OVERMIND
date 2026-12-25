@@ -22,11 +22,11 @@ InstaBox is the remote Linux computer for PROJECT-OVERMIND. Android is the contr
 
 ## Current limitations
 
-- The embedded stream is for the user's visual access. Agent perception is action-triggered: after a `run_steps` action, the latest screenshot is passed to the configured multimodal endpoint and its concise description is returned to the agent.
-- This is not yet a continuous 1-FPS desktop video stream. The existing Android MediaProjection Vision feature remains a separate 1-FPS path; continuous InstaBox desktop capture still needs a supported frame source and lifecycle controller.
-- Browser Watch currently polls window metadata, not a continuous visual stream.
+- The embedded stream is for the user's visual access. Agent perception is both action-triggered and available as a bounded desktop visual watch: after a `run_steps` action, or on each watch cycle, the latest screenshot is passed to the configured multimodal endpoint and its concise description is returned to the agent.
+- Desktop visual watch accepts a 1-5 second interval (maximum 1 FPS), runs for 5-180 seconds, validates the isolated Chromium PID/window, and stops if the VM leaves the running state. It does not wake the VM or persist raw frames.
+- The existing Android MediaProjection Vision feature remains a separate 1-FPS path.
 - The user's configured InstaBox account, machine, network availability, and remote desktop server are required for end-to-end operation. CI cannot prove that the remote machine starts successfully.
 
 ## Next integration step
 
-Add a supported screenshot/frame endpoint to the InstaBox computer-use service, return a bounded in-memory image frame, and feed that frame through the existing latest-wins vision consumer. Keep one-frame buffering, a maximum 1 FPS capture cadence, and no raw-frame persistence.
+Add a persistent service lifecycle and a latest-wins single-frame buffer around the current bounded visual watch so long-running desktop perception can survive tab navigation and report health/stop state.
