@@ -876,7 +876,7 @@ internal object InstaBoxClient {
                     ))
                 val captured = browserCall(context, "run_steps", args)
                 val elapsed = (cycleStarted - startedAt) / 1000
-                val observation = "T+$elapsed s · \${captured.summary.take(1800)}"
+                val observation = "T+" + elapsed + " s · " + captured.summary.take(1800)
                 observations.add(observation)
                 onObservation(observation)
                 if (observations.size >= 180) break
@@ -887,8 +887,8 @@ internal object InstaBoxClient {
             }
             InstaBoxToolOutput(
                 true,
-                "Desktop visual watch đã kết thúc. \${observations.size} frame/quan sát; chu kỳ tối đa 1 FPS, không lưu ảnh thô.\\n" +
-                    observations.joinToString("\\n")
+                "Desktop visual watch đã kết thúc. " + observations.size + " frame/quan sát; chu kỳ tối đa 1 FPS, không lưu ảnh thô.\n" +
+                    observations.joinToString("\n")
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
