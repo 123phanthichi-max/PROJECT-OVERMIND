@@ -37,9 +37,9 @@ object ModelIntelligenceAnalyzer {
             .any { it in card }
         val thinkingTemplate = listOf("enable_thinking", "<think>", "reasoning", "analysis")
             .any { it in tokenizer }
-        val architectures = Regex("""\"architectures\"\\s*:\\s*\\[([^]]*)]""")
+        val architectures = Regex("\"architectures\"\\s*:\\s*\\[([^]]*)]")
             .find(config)?.groupValues?.getOrNull(1)
-            ?.let { raw -> Regex("[\\\"]([A-Za-z0-9_]+)[\\\"]").findAll(raw).map { it.groupValues[1] }.toList() }
+            ?.let { raw -> Regex("\"([A-Za-z0-9_]+)\"").findAll(raw).map { it.groupValues[1] }.toList() }
             .orEmpty()
         val hasGguf = allTags.any { it == "gguf" } || files.any { it.endsWith(".gguf", true) }
         val evidence = buildList {
