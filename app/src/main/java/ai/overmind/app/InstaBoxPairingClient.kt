@@ -78,7 +78,7 @@ object InstaBoxPairingStore {
 
 internal object InstaBoxPairingClient {
     private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-    private const val BRIDGE_SOURCE = "https://raw.githubusercontent.com/123phanthichi-max/PROJECT-OVERMIND/feature/instabox-terminal-worker/infra/instabox-worker/bridge.py"
+    private const val BRIDGE_SOURCE = "https://raw.githubusercontent.com/123phanthichi-max/PROJECT-OVERMIND/61d1184a4e2b4a65c495a1a5822ab1d9ccf4d84a/infra/instabox-worker/bridge.py"
 
     suspend fun createPairing(context: Context, rawRelayUrl: String): InstaBoxPairingSetup =
         withContext(Dispatchers.IO) {
