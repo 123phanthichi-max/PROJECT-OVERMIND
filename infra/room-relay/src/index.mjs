@@ -2,7 +2,7 @@ const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_MESSAGES = 300, MAX_BODY_BYTES = 8192;
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const PAIRING_TTL_MS = 5 * 60 * 1000, SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_PENDING_COMMANDS = 8, MAX_COMMAND_BYTES = 64 * 1024, MAX_RESULT_BYTES = 256 * 1024;
+const MAX_PENDING_COMMANDS = 8, MAX_COMMAND_BYTES = 64 * 1024, MAX_RESULT_BYTES = 256 * 1024, COMMAND_QUEUE_TTL_MS = 15 * 60 * 1000;
 const WORKSPACE_ROOT = "/data/home/project";
 const ALLOWED_EXECUTABLES = new Set(["pwd","ls","find","cat","head","tail","grep","git","python3","python","node","npm","gradle","java","cmake","ninja","make","pytest","pip","pip3","uname","df","free","du","mkdir","cp","mv","touch","sed","awk","tar"]);
 
@@ -98,12 +98,6 @@ export default {
       return stub.fetch(new Request(internalUrl,init));
     }
 
-    if (url.pathname === "/rooms" && request.method === "POST") {
-      const roomId=randomRoomId(), stub=env.ROOMS.get(env.ROOMS.idFromName(roomId));
-      const initialized=await stub.fetch("https://room.internal/init",{method:"POST"});
-      if(!initialized.ok)return json({error:"room_initialization_failed"},503);
-      const room=await initialized.json(); return json({roomId,expiresAt:room.expiresAt},201);
-    }
     const match=url.pathname.match(/^\/rooms\/([A-HJ-NP-Z2-9]{12})\/messages$/);
     if(!match)return json({error:"not_found"},404);
     const roomId=match[1], stub=env.ROOMS.get(env.ROOMS.idFromName(roomId));
@@ -190,15 +184,24 @@ export class MachineHub {
       if(url.pathname==="/commands"&&request.method==="POST"){
         if(!await this.authorize(request,"app"))return json({error:"unauthorized"},401);
         let body;try{body=validateMachineCommand(await readJson(request,MAX_COMMAND_BYTES));}catch(error){return json({error:String(error.message||"invalid_command")},400);}
-        const pending=await this.state.storage.get("pending")||[];if(pending.length>=MAX_PENDING_COMMANDS)return json({error:"queue_full"},429);
+        const pending=(await this.state.storage.get("pending")||[]).filter(item=>now-item.createdAt<=COMMAND_QUEUE_TTL_MS);if(pending.length>=MAX_PENDING_COMMANDS)return json({error:"queue_full"},429);
         const id=randomToken().slice(0,24);pending.push({id,...body,createdAt:now});await this.state.storage.put("pending",pending);
         return json({commandId:id,queued:true},202);
       }
       if(url.pathname==="/commands/next"&&request.method==="GET"){
         if(!await this.authorize(request,"device"))return json({error:"unauthorized"},401);
         await this.state.storage.put("lastSeenAt",now);await this.state.storage.put("sessionExpiresAt",now+SESSION_TTL_MS);
-        const pending=await this.state.storage.get("pending")||[],command=pending.shift()||null;
-        if(command){await this.state.storage.put("pending",pending);const active=await this.state.storage.get("active")||{};active[command.id]=command.createdAt;await this.state.storage.put("active",active);}
+        const pending=(await this.state.storage.get("pending")||[]).filter(item=>now-item.createdAt<=COMMAND_QUEUE_TTL_MS);
+        const command=pending.shift()||null;
+        const active=await this.state.storage.get("active")||{};
+        for(const [id,entry] of Object.entries(active)){
+          const startedAt=typeof entry==="number"?entry:entry.startedAt;
+          const timeout=typeof entry==="number"?600:entry.timeout;
+          if(now-startedAt>timeout*1000+30000)delete active[id];
+        }
+        if(command)active[command.id]={startedAt:now,timeout:command.timeout};
+        await this.state.storage.put("pending",pending);
+        await this.state.storage.put("active",active);
         return json({command});
       }
       const resultMatch=url.pathname.match(/^\/results\/([a-f0-9]{24})$/);
@@ -214,7 +217,15 @@ export class MachineHub {
         if(!await this.authorize(request,"app"))return json({error:"unauthorized"},401);
         const id=commandMatch[1],result=await this.state.storage.get("result:"+id);
         if(result)return json({pending:false,result});
-        const pending=await this.state.storage.get("pending")||[],active=await this.state.storage.get("active")||{};
+        const pending=(await this.state.storage.get("pending")||[]).filter(item=>now-item.createdAt<=COMMAND_QUEUE_TTL_MS);
+        const active=await this.state.storage.get("active")||{};
+        for(const [activeId,entry] of Object.entries(active)){
+          const startedAt=typeof entry==="number"?entry:entry.startedAt;
+          const timeout=typeof entry==="number"?600:entry.timeout;
+          if(now-startedAt>timeout*1000+30000)delete active[activeId];
+        }
+        await this.state.storage.put("pending",pending);
+        await this.state.storage.put("active",active);
         return json(pending.some(x=>x.id===id)||id in active?{pending:true}:{pending:false,error:"result_expired_or_unknown"});
       }
       if(url.pathname==="/disconnect"&&request.method==="POST"){
