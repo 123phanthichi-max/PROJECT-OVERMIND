@@ -228,7 +228,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                 val raw = ApiCompatibleClient.chat(
                     context = appContext,
                     history = listOf("user" to request),
-                    systemPrompt = """
+                    systemPrompt = AgentIdentityBoundary.apply("""
                         Bạn là Dynamic Agent Factory của PROJECT-OVERMIND.
                         Tạo một chuyên gia AI hẹp, hữu ích và an toàn dựa trên mục tiêu người dùng.
                         Chỉ trả về một JSON object hợp lệ, không markdown:
@@ -237,7 +237,7 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
                         Chuyên gia chỉ được tư vấn và phân tích trong hội thoại, không tự tuyên bố đã thao tác.
                         Tên tối đa 32 ký tự; description tối đa 240 ký tự; systemPrompt tối đa 6000 ký tự.
                         Chỉ dẫn phải từ chối yêu cầu nguy hiểm, bất hợp pháp hoặc xâm phạm riêng tư.
-                    """.trimIndent(),
+                    """.trimIndent()),
                     route = route
                 )
                 val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
