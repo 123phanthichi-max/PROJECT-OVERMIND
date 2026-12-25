@@ -94,6 +94,17 @@ object AgentVaultStore {
     }
 
     @Synchronized
+    fun delete(context: Context, agentId: String): Boolean {
+        require(agentId.isNotBlank() && agentId.length <= 80)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val current = list(context)
+        if (current.none { it.id == agentId }) return false
+        val next = JSONArray()
+        current.filterNot { it.id == agentId }.forEach { next.put(it.toJson()) }
+        return prefs.edit().putString(KEY_AGENTS, next.toString()).commit()
+    }
+
+    @Synchronized
     fun resolveMention(agents: List<AgentDefinition>, message: String): Pair<AgentDefinition, String>? {
         val match = agents.sortedByDescending { it.name.length }.firstNotNullOfOrNull { agent ->
             val token = "@${agent.name}"

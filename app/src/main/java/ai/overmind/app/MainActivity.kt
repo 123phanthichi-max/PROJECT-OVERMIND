@@ -2005,7 +2005,8 @@ private fun ChatScreen(padding: PaddingValues, viewModel: SwarmViewModel) {
             factoryBusy = viewModel.agentFactoryBusy,
             factoryStatus = viewModel.agentFactoryStatus,
             onPickAgent = viewModel::insertAgentMention,
-            onCreateAgent = viewModel::createAgentFromTask
+            onCreateAgent = viewModel::createAgentFromTask,
+            onDeleteAgent = viewModel::deleteAgent
         )
     }
 }
@@ -2474,11 +2475,14 @@ private fun ChatComposer(
     factoryBusy: Boolean,
     factoryStatus: String,
     onPickAgent: (AgentDefinition) -> Unit,
-    onCreateAgent: (String) -> Unit
+    onCreateAgent: (String) -> Unit,
+    onDeleteAgent: (String) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     var agentMenuExpanded by remember { mutableStateOf(false) }
     var createAgentDialog by remember { mutableStateOf(false) }
+    var manageAgentsDialog by remember { mutableStateOf(false) }
+    var pendingDeleteAgent by remember { mutableStateOf<AgentDefinition?>(null) }
     var agentTaskDraft by remember { mutableStateOf("") }
     val sendInteractionSource = remember { MutableInteractionSource() }
     val sendPressed by sendInteractionSource.collectIsPressedAsState()
@@ -2569,6 +2573,14 @@ private fun ChatComposer(
                             }
                             HorizontalDivider()
                             DropdownMenuItem(
+                                text = { Text("Quản lý / xóa agent đã lưu") },
+                                enabled = agents.isNotEmpty(),
+                                onClick = {
+                                    agentMenuExpanded = false
+                                    manageAgentsDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(if (factoryBusy) "Đang tạo chuyên gia..." else "＋ Tạo agent mới · 50 CR") },
                                 enabled = !factoryBusy,
                                 onClick = {
@@ -2611,6 +2623,52 @@ private fun ChatComposer(
             fontSize = 9.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+
+    if (manageAgentsDialog) {
+        AlertDialog(
+            onDismissRequest = { manageAgentsDialog = false },
+            title = { Text("Agent Vault · ${agents.size}/30") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    agents.forEach { agent ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(agent.name, fontWeight = FontWeight.SemiBold)
+                                Text(agent.description, color = Muted, fontSize = 10.sp, maxLines = 2)
+                            }
+                            TextButton(onClick = { pendingDeleteAgent = agent }) { Text("Xóa", color = Color(0xFFFF7188)) }
+                        }
+                    }
+                    Text("Agent đã xóa sẽ không còn xuất hiện trong danh sách. Credit tạo agent không được hoàn lại.", color = Muted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { manageAgentsDialog = false }) { Text("Đóng") }
+            }
+        )
+    }
+
+    if (pendingDeleteAgent != null) {
+        val target = pendingDeleteAgent!!
+        AlertDialog(
+            onDismissRequest = { pendingDeleteAgent = null },
+            title = { Text("Xóa ${target.name}?") },
+            text = { Text("Hồ sơ agent sẽ bị xóa khỏi Agent Vault trên thiết bị này. Credit đã dùng không được hoàn lại.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteAgent(target.id)
+                    pendingDeleteAgent = null
+                }) { Text("Xóa agent", color = Color(0xFFFF7188)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteAgent = null }) { Text("Hủy") }
+            }
         )
     }
 

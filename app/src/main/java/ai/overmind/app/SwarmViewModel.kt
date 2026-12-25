@@ -195,6 +195,19 @@ class SwarmViewModel(application: Application) : AndroidViewModel(application) {
         chatDraft = if (chatDraft.isBlank()) "$mention " else chatDraft.trimEnd() + " $mention "
     }
 
+    fun deleteAgent(agentId: String) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) { AgentVaultStore.delete(appContext, agentId) }
+            if (deleted) {
+                agentVault.clear()
+                agentVault.addAll(withContext(Dispatchers.IO) { AgentVaultStore.list(appContext) })
+                agentFactoryStatus = "Đã xóa agent khỏi Agent Vault. Credit đã sử dụng không được hoàn lại."
+            } else {
+                agentFactoryStatus = "Không thể xóa agent hoặc agent không còn tồn tại."
+            }
+        }
+    }
+
     fun createAgentFromTask(task: String) {
         val request = task.trim().take(6000)
         if (request.isBlank() || agentFactoryBusy) return
