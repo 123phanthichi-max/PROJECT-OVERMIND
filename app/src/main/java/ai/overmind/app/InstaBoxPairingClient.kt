@@ -18,7 +18,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 data class InstaBoxPairingSetup(val code: String, val command: String, val expiresAt: Long)
-data class InstaBoxPairingStatus(val claimed: Boolean, val lastSeenAt: Long?, val expiresAt: Long?)
+data class InstaBoxPairingStatus(val claimed: Boolean, val online: Boolean, val lastSeenAt: Long?, val expiresAt: Long?)
 
 object InstaBoxPairingStore {
     private const val PREFS = "overmind_instabox_pairing"
@@ -100,6 +100,7 @@ object InstaBoxPairingClient {
         )
         InstaBoxPairingStatus(
             claimed = response.optBoolean("claimed", false),
+            online = response.optBoolean("online", false),
             lastSeenAt = if (response.isNull("lastSeenAt")) null else response.optLong("lastSeenAt"),
             expiresAt = if (response.isNull("expiresAt")) null else response.optLong("expiresAt")
         )
