@@ -85,6 +85,12 @@ class MediaProjectionVisionService : Service() {
         val density = metrics.densityDpi
         val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         reader = imageReader
+        activeProjection.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopCapture()
+                stopSelf()
+            }
+        }, null)
         display = activeProjection.createVirtualDisplay(
             "OVERMIND-Vision",
             width,
@@ -130,12 +136,6 @@ class MediaProjectionVisionService : Service() {
             .putBoolean(KEY_RUNNING, true)
             .remove(KEY_LAST_ERROR)
             .apply()
-        activeProjection.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopCapture()
-                stopSelf()
-            }
-        }, null)
         worker?.start()
     }
 
@@ -224,8 +224,9 @@ class MediaProjectionVisionService : Service() {
         display = null
         reader?.close()
         reader = null
-        projection?.stop()
+        val oldProjection = projection
         projection = null
+        oldProjection?.stop()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_RUNNING, false)
             .apply()
