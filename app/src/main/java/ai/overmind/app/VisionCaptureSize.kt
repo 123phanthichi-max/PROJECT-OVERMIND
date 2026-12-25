@@ -19,8 +19,8 @@ data class VisionCaptureSize(val width: Int, val height: Int, val densityDpi: In
                 return VisionCaptureSize(screenWidth, screenHeight, sourceDensityDpi)
             }
             val scale = maxEdge.toFloat() / longest.toFloat()
-            val width = (screenWidth * scale).toInt().coerceAtLeast(1)
-            val height = (screenHeight * scale).toInt().coerceAtLeast(1)
+            val width = (screenWidth * scale).roundToInt().coerceAtLeast(1)
+            val height = (screenHeight * scale).roundToInt().coerceAtLeast(1)
             // Scale density with the surface so Android preserves the original
             // logical dp dimensions instead of reflowing the mirrored UI.
             val density = (sourceDensityDpi * scale).roundToInt().coerceAtLeast(1)
