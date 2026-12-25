@@ -134,7 +134,21 @@ object AgentOrchestrator {
                     "user" to agentInput.take(10000),
                     "assistant" to firstOutput
                 )
-                for (toolStep in 0 until 8) {
+                var repeatedToolRequest = false
+                val executedRequestKeys = mutableSetOf<String>()
+                while (AgentToolRegistry.hasToolRequest(currentOutput)) {
+                    val requestKey = currentOutput.lineSequence()
+                        .map { it.trim() }
+                        .firstOrNull { it.startsWith("OVERMIND_TOOL:") }
+                        ?.substringAfter("OVERMIND_TOOL:")
+                        ?.trim()
+                        .orEmpty()
+                    if (requestKey.isBlank() || !executedRequestKeys.add(requestKey)) {
+                        repeatedToolRequest = true
+                        currentOutput = "Đã dừng vòng tool vì model lặp lại cùng một yêu cầu. Hãy báo cáo trạng thái hiện tại thay vì thực thi lặp.\n\n" +
+                            AgentToolRegistry.removeToolRequestLines(currentOutput)
+                        break
+                    }
                     val toolResult = withContext(Dispatchers.IO) {
                         AgentToolRegistry.executeRequested(context, routeRole, currentOutput) { progress ->
                             val message = AgentMessageBus.publish(
@@ -150,26 +164,17 @@ object AgentOrchestrator {
                     onStageChanged(
                         AgentStage(id, agent, title, StageStatus.RUNNING, "Đang thực thi công cụ ${toolResult.toolName}...")
                     )
-                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Nếu cần và được cấp quyền, có thể yêu cầu thêm công cụ nếu cần, tối đa 8 lần gọi trong lượt agent.")
-                    val nextPrompt = if (toolStep < 7) {
-                        toolAwarePrompt + "\nCòn tối đa 7 lượt gọi công cụ trong lượt agent; chỉ yêu cầu thêm khi cần."
-                    } else {
-                        toolAwarePrompt + "\nĐã hết 8 lượt gọi công cụ. Không được yêu cầu thêm công cụ; hãy tổng hợp câu trả lời."
-                    }
+                    toolHistory.add("user" to "KẾT QUẢ CÔNG CỤ THỰC TẾ:\n${toolResult.auditLine()}\n${toolResult.summary}\n\nHãy tiếp tục nhiệm vụ. Có thể yêu cầu thêm công cụ nếu cần và được cấp quyền. Không lặp lại cùng một yêu cầu công cụ.")
                     currentOutput = ApiCompatibleClient.chat(
                         context = context,
                         history = toolHistory.toList(),
-                        systemPrompt = nextPrompt,
+                        systemPrompt = toolAwarePrompt,
                         route = route
                     ).take(10000)
                     toolHistory.add("assistant" to currentOutput)
                 }
 
-                val toolLimitReached = toolAudit.size >= 8 && AgentToolRegistry.hasToolRequest(currentOutput)
-                if (toolLimitReached) {
-                    currentOutput = "Đã đạt giới hạn 8 lượt gọi công cụ. Yêu cầu tiếp theo chưa được thực thi; phần này chưa hoàn tất.\n\n" +
-                        AgentToolRegistry.removeToolRequestLines(currentOutput)
-                }
+                val toolLimitReached = repeatedToolRequest
 
                 val finalAgentOutput = if (toolAudit.isNotEmpty()) {
                     "${currentOutput}\n\n---\nNHẬT KÝ CÔNG CỤ\n" +
