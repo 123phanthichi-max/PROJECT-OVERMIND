@@ -151,7 +151,7 @@ object HuggingFaceModelIntelligenceClient {
     suspend fun inspect(repoId: String, context: Context): ModelIntelligenceReport = withContext(Dispatchers.IO) {
         require(ModelFileCatalog.isValidRepoId(repoId)) { "Model ID không hợp lệ." }
         val encodedRepo = repoId.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
-        val apiUrl = URL("https://huggingface.co/api/models/$encodedRepo")
+        val apiUrl = URL("https://huggingface.co/api/models/$encodedRepo?blobs=true")
         val api = (apiUrl.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12000
@@ -182,16 +182,20 @@ object HuggingFaceModelIntelligenceClient {
         }
         val tagsArray = metadata.optJSONArray("tags") ?: JSONArray()
         val tags = (0 until minOf(tagsArray.length(), 100)).mapNotNull { tagsArray.optString(it).takeIf(String::isNotBlank) }
-        val card = metadata.optJSONObject("cardData")?.toString().orEmpty() + "\\n" + fetchText("README.md", 512_000)
+        val card = metadata.optJSONObject("cardData")?.toString().orEmpty() + "\n" + fetchText("README.md", 512_000)
         val config = fetchText("config.json", 256_000)
         val tokenizer = fetchText("tokenizer_config.json", 256_000)
+        val siblings = metadata.optJSONArray("siblings") ?: JSONArray()
+        val filenames = (0 until minOf(siblings.length(), 2000)).mapNotNull { index ->
+            siblings.optJSONObject(index)?.optString("rfilename")?.takeIf { it.isNotBlank() && it != "null" }
+        }
         ModelIntelligenceAnalyzer.analyze(
             repoId = repoId,
             tags = tags,
             modelCard = card,
             configJson = config,
             tokenizerConfigJson = tokenizer,
-            files = emptyList()
+            files = filenames
         )
     }
 
@@ -693,7 +697,8 @@ fun ModelHubScreen(padding: PaddingValues) {
                 Text("Tìm model trên Hugging Face Hub. Chọn model sẽ lưu cấu hình trong ứng dụng.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
-        item { ModelIntelligencePanel() }\n        item { ModelLibraryPanel(context) }
+        item { ModelIntelligencePanel() }
+        item { ModelLibraryPanel(context) }
         item { ModelTransferPanel(context) }
         item { InferenceRouterPanel(context) }
         item {
