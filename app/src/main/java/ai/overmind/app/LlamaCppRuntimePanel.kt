@@ -36,6 +36,7 @@ fun LlamaCppRuntimePanel(context: Context) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("llama.cpp trên thiết bị", style = MaterialTheme.typography.titleMedium)
             Text("Nạp GGUF vào bộ nhớ Android và chạy suy luận CPU ngay trong app. Bản hiện tại chỉ hỗ trợ arm64-v8a, một model tại một thời điểm.", style = MaterialTheme.typography.bodySmall)
+            Text("Lưu ý: model 30B Q4 cỡ 18,5 GB không thể nạp trên điện thoại 4 GB RAM. Hãy chọn GGUF nhỏ phù hợp RAM trống; llama.cpp không làm model nhỏ đi.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             var version by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) { version = runCatching { LlamaCppRuntime.version() }.getOrNull() }
             Text(version ?: "Native runtime chưa sẵn sàng hoặc chưa được build.", style = MaterialTheme.typography.labelSmall)
