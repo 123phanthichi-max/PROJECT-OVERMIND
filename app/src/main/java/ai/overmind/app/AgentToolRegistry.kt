@@ -94,7 +94,7 @@ object AgentToolRegistry {
             "instabox.browser.start" to """{"name":"instabox.browser.start","description":"Start the configured InstaBox Linux desktop session with Chromium","arguments":{}}""",
             "instabox.browser.open" to """{"name":"instabox.browser.open","description":"Open a public HTTP or HTTPS URL in the configured InstaBox Chromium desktop","arguments":{"url":"https://example.com"}}""",
             "instabox.browser.tools" to """{"name":"instabox.browser.tools","description":"List the available InstaBox computer-use tools and their schemas","arguments":{}}""",
-            "instabox.browser.call" to """{"name":"instabox.browser.call","description":"Use a restricted InstaBox computer-use tool. Allowed tools: list_windows, run_steps. run_steps is limited to 12 safe UI steps and no screenshot payload.","arguments":{"tool":"list_windows","arguments":{}}}""",
+            "instabox.browser.call" to """{"name":"instabox.browser.call","description":"Use a restricted InstaBox computer-use tool. Allowed tools: list_windows and run_steps. run_steps allows up to 12 validated UI steps and returns a desktop screenshot for the configured multimodal vision endpoint to describe.","arguments":{"tool":"list_windows","arguments":{}}}""",
             "instabox.browser.watch" to """{"name":"instabox.browser.watch","description":"Observe the active InstaBox desktop for a bounded period, without waking a paused VM or keeping it alive","arguments":{"duration_seconds":60,"interval_seconds":15}}""",
         )
         val enabled = toolDefinitions.filter { (name, _) ->
