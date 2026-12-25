@@ -19,11 +19,12 @@ Preserve the upstream MIT license and notices in distributed binaries.
 ## Current limits
 - Android ABI is arm64-v8a; CPU inference only, GPU offload disabled.
 - One model loaded at a time.
-- Context capped at 4096 tokens; generation capped at 512 tokens; first JNI prompt is capped at 512 tokens.
+- Context capped at 4096 tokens; generation capped at 512 tokens; JNI prompt is capped at 2048 tokens.
 - The RAM guard is conservative but cannot guarantee Android will not terminate the process.
-- JNI currently accepts a raw prompt. Model-specific chat templates and tool calling must be
-  implemented before wiring this runtime into the full Agent Orchestrator.
+- The local runtime is selectable as an Agent provider (`llama_cpp`). Agent routes must use the
+  loaded model's Hugging Face repository ID. The adapter combines system instructions and recent
+  messages into a bounded prompt; model-specific structured tool calling is not yet implemented.
 - llama.cpp is an inference engine, not a reasoning-training method. Reasoning capability still
   depends on model training, template and configuration.
-- Native compilation and on-device inference must pass CI/device verification before production
-  readiness is claimed. This change does not produce a distributable APK.
+- Native compilation passes CI, but on-device inference and the full local-agent tool loop still need
+  physical-device verification before production readiness is claimed. This change does not produce a distributable APK.
