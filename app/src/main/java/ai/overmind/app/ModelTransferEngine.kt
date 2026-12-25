@@ -186,8 +186,8 @@ object InstaBoxStagingEngine {
     internal fun verificationPayload(manifest: InstaBoxStagingManifest): String {
         require(validateManifest(manifest)) { "Manifest không hợp lệ để xác minh từ xa." }
         fun quote(value: String): String = "\"" + value
-            .replace("\\\\", "\\\\\\\\")
-            .replace("\"", "\\\\\"")
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
             .replace("\n", "\\\\n")
             .replace("\r", "\\\\r")
             .replace("\t", "\\\\t") + "\""
