@@ -86,17 +86,17 @@ object LlamaCppRuntime {
         val prompt = buildString {
             if (!systemPrompt.isNullOrBlank()) {
                 append("SYSTEM INSTRUCTIONS:\n")
-                append(systemPrompt.take(2400))
+                append(systemPrompt.take(1600))
                 append("\n\n")
             }
             history.takeLast(6).forEach { (role, content) ->
                 append(if (role.equals("assistant", true)) "ASSISTANT" else "USER")
                 append(":\n")
-                append(content.takeLast(1200))
+                append(content.takeLast(700))
                 append("\n\n")
             }
             append("ASSISTANT:")
-        }.take(9000)
+        }.take(6500)
         return generate(prompt, 384)
     }
 
