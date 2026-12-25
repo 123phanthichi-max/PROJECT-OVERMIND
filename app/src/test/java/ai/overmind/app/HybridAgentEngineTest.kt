@@ -28,7 +28,7 @@ class HybridAgentEngineTest {
         assertTrue(profile.needsTools)
     }
 
-    @Test fun simpleQuestionUsesFastTier() {
+    @Test fun explainingAProjectDoesNotAutomaticallyRouteToBuilder() {\n        val profile = HybridAgentEngine.classify("Giải thích dự án này hoạt động thế nào")\n        assertEquals(HybridTaskKind.QUICK, profile.kind)\n    }\n\n    @Test fun simpleQuestionUsesFastTier() {
         val profile = HybridAgentEngine.classify("Giải thích biến trong Kotlin")
         assertEquals(HybridTaskKind.QUICK, profile.kind)
         assertEquals(HybridBrainTier.FAST, profile.brainTier)
