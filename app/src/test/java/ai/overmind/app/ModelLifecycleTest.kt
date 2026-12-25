@@ -237,3 +237,39 @@ class ModelDownloadWorkTest {
         assertEquals("overmind-model-download-none", ModelDownloadWork.uniqueName("", ""))
     }
 }
+
+
+class ModelIntelligenceAnalyzerTest {
+    @Test fun recognizesReasoningEvidenceWithoutClaimingVerifiedAbility() {
+        val result = ModelIntelligenceAnalyzer.analyze(
+            repoId = "Qwen/Qwen3-4B",
+            tags = listOf("text-generation", "reasoning"),
+            modelCard = "This model is designed for reasoning tasks.",
+            configJson = """{"architectures":["Qwen3ForCausalLM"]}""",
+            tokenizerConfigJson = """{"chat_template":"{% if enable_thinking %}<think>{% endif %}"}""",
+            files = emptyList()
+        )
+        assertEquals(ModelIntelligenceClass.REASONING_CANDIDATE, result.classification)
+        assertTrue(result.thinkingTemplateDetected)
+        assertEquals(listOf("Qwen3ForCausalLM"), result.architectures)
+        assertTrue(result.warning.contains("không chứng minh"))
+    }
+
+    @Test fun unknownMetadataStaysUnknown() {
+        val result = ModelIntelligenceAnalyzer.analyze(
+            "owner/model", emptyList(), "", "{}", "{}", emptyList()
+        )
+        assertEquals(ModelIntelligenceClass.UNKNOWN, result.classification)
+        assertFalse(result.thinkingTemplateDetected)
+    }
+
+    @Test fun standardChatTagsAreNotMislabelledAsReasoning() {
+        val result = ModelIntelligenceAnalyzer.analyze(
+            "owner/model", listOf("text-generation", "conversational"),
+            "Instruction tuned chat model.", """{"architectures":["LlamaForCausalLM"]}""",
+            """{"chat_template":"{{ messages }}"}""", listOf("model-Q4_K_M.gguf")
+        )
+        assertEquals(ModelIntelligenceClass.GENERAL_CHAT_UNVERIFIED, result.classification)
+        assertTrue(result.hasGgufTag)
+    }
+}

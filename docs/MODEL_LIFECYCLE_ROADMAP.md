@@ -156,3 +156,10 @@ Hugging Face is storage/discovery, not an inference runtime.
 - The manifest is passed through bounded stdin, not shell interpolation or command arguments. The VM command remains python3 -c under the existing executable allowlist and workspace boundary.
 - The user can re-run remote verification for an already staged transfer. A failed check is reported and never treated as a successful publication.
 - This does not upload to Hugging Face, create or modify a repository, or delete local/remote chunks. HF write authorization and a storage-safe publication path remain separate work.
+
+## Added: Model Intelligence Analyzer (metadata-only first pass)
+
+- Adds a read-only Hugging Face inspection panel. It fetches repository metadata, README/model-card text, config.json and tokenizer_config.json with strict response-size limits; it never downloads model weight files.
+- Classifies only as a reasoning candidate, template-only thinking support, general-chat unverified, or unknown. It records evidence such as reasoning tags/card language, chat-template markers, architecture and GGUF presence.
+- Explicitly warns that metadata and template markers do not prove trained reasoning ability. A future runtime benchmark must test actual outputs before promoting a model.
+- Does not convert, quantize, upload, or alter model weights. Those operations remain gated on converter support, license review, and available RAM/disk.

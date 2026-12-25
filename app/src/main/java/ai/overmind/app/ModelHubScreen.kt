@@ -145,6 +145,73 @@ object HuggingFaceHubClient {
     }
 }
 
+
+/** Read-only Hugging Face inspection. It never downloads model weight files. */
+object HuggingFaceModelIntelligenceClient {
+    suspend fun inspect(repoId: String, context: Context): ModelIntelligenceReport = withContext(Dispatchers.IO) {
+        require(ModelFileCatalog.isValidRepoId(repoId)) { "Model ID không hợp lệ." }
+        val encodedRepo = repoId.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8") }
+        val apiUrl = URL("https://huggingface.co/api/models/$encodedRepo")
+        val api = (apiUrl.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 20000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "PROJECT-OVERMIND/ModelIntelligence")
+            HuggingFaceAuth.authorizationHeader(context)?.let { setRequestProperty("Authorization", it) }
+        }
+        val metadata = try {
+            val code = api.responseCode
+            require(code in 200..299) { "Hugging Face trả về HTTP $code khi đọc metadata." }
+            JSONObject(readBounded(api.inputStream, 1_000_000))
+        } finally { api.disconnect() }
+
+        fun fetchText(path: String, limit: Int): String {
+            val url = URL("https://huggingface.co/$encodedRepo/raw/main/$path")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", "PROJECT-OVERMIND/ModelIntelligence")
+                instanceFollowRedirects = true
+            }
+            return try {
+                if (connection.responseCode !in 200..299) return ""
+                readBounded(connection.inputStream, limit)
+            } catch (_: Exception) { "" } finally { connection.disconnect() }
+        }
+        val tagsArray = metadata.optJSONArray("tags") ?: JSONArray()
+        val tags = (0 until minOf(tagsArray.length(), 100)).mapNotNull { tagsArray.optString(it).takeIf(String::isNotBlank) }
+        val card = metadata.optJSONObject("cardData")?.toString().orEmpty() + "\\n" + fetchText("README.md", 512_000)
+        val config = fetchText("config.json", 256_000)
+        val tokenizer = fetchText("tokenizer_config.json", 256_000)
+        ModelIntelligenceAnalyzer.analyze(
+            repoId = repoId,
+            tags = tags,
+            modelCard = card,
+            configJson = config,
+            tokenizerConfigJson = tokenizer,
+            files = emptyList()
+        )
+    }
+
+    private fun readBounded(input: java.io.InputStream, maxBytes: Int): String {
+        input.bufferedReader().use { reader ->
+            val out = StringBuilder()
+            val buffer = CharArray(8192)
+            var total = 0
+            while (true) {
+                val count = reader.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maxBytes) { "Tệp metadata vượt giới hạn an toàn." }
+                out.append(buffer, 0, count)
+            }
+            return out.toString()
+        }
+    }
+}
+
 object ModelHubStore {
     private const val PREFS = "overmind_model_hub"
     private const val KEY_SELECTED = "selected_repo"
@@ -513,6 +580,51 @@ private fun ModelTransferPanel(context: Context) {
     }
 }
 
+
+@Composable
+private fun ModelIntelligencePanel() {
+    var repoId by remember { mutableStateOf("Qwen/Qwen3-4B") }
+    var report by remember { mutableStateOf<ModelIntelligenceReport?>(null) }
+    var status by remember { mutableStateOf("Phân tích metadata và chat template. Không tải trọng số model.") }
+    var busy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("MODEL INTELLIGENCE ANALYZER", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text("Kiểm tra khả năng reasoning", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = repoId, onValueChange = { repoId = it; report = null },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Hugging Face model ID") }
+            )
+            Button(
+                enabled = !busy && ModelFileCatalog.isValidRepoId(repoId.trim()),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    status = "Đang đọc model card, config và tokenizer template…"
+                    scope.launch {
+                        runCatching { HuggingFaceModelIntelligenceClient.inspect(repoId.trim(), context) }
+                            .onSuccess { report = it; status = "Đã phân tích metadata. Đây không phải benchmark năng lực thực tế." }
+                            .onFailure { status = it.message ?: "Không thể phân tích model." }
+                        busy = false
+                    }
+                }
+            ) { Text(if (busy) "Đang phân tích…" else "Phân tích model") }
+            report?.let { result ->
+                Text(result.classification.displayName, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("Kiến trúc: ${result.architectures.ifEmpty { listOf("Chưa xác định") }.joinToString()}", fontSize = 12.sp)
+                Text("Template suy luận: ${if (result.thinkingTemplateDetected) "Có dấu hiệu hỗ trợ" else "Chưa phát hiện"}", fontSize = 12.sp)
+                Text("GGUF: ${if (result.hasGgufTag) "Có tag GGUF" else "Chưa xác nhận"}", fontSize = 12.sp)
+                result.evidence.forEach { Text("• $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text(result.warning, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+            }
+            Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 fun ModelHubScreen(padding: PaddingValues) {
     val context = LocalContext.current
@@ -581,7 +693,7 @@ fun ModelHubScreen(padding: PaddingValues) {
                 Text("Tìm model trên Hugging Face Hub. Chọn model sẽ lưu cấu hình trong ứng dụng.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
-        item { ModelLibraryPanel(context) }
+        item { ModelIntelligencePanel() }\n        item { ModelLibraryPanel(context) }
         item { ModelTransferPanel(context) }
         item { InferenceRouterPanel(context) }
         item {
