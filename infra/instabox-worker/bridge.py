@@ -48,8 +48,9 @@ def execute(command,workspace):
     if not isinstance(timeout,int) or not 1<=timeout<=600: raise ValueError("Invalid timeout")
     stdin=command.get("stdin")
     if stdin is not None and (not isinstance(stdin,str) or len(stdin)>65536 or "\x00" in stdin): raise ValueError("Invalid stdin")
+    Path("/tmp/overmind-bridge-home").mkdir(mode=0o700,parents=True,exist_ok=True)
     try:
-        result=subprocess.run(argv,cwd=str(cwd),input=stdin,text=True,encoding="utf-8",errors="replace",capture_output=True,timeout=timeout,shell=False,env={**os.environ,"PWD":str(cwd),"OVERMIND_WORKSPACE":str(workspace)})
+        result=subprocess.run(argv,cwd=str(cwd),input=stdin,text=True,encoding="utf-8",errors="replace",capture_output=True,timeout=timeout,shell=False,env={"PATH":os.environ.get("PATH","/usr/local/bin:/usr/bin:/bin"),"HOME":"/tmp/overmind-bridge-home","PWD":str(cwd),"OVERMIND_WORKSPACE":str(workspace),"LANG":"C.UTF-8"})
         return {"exitCode":result.returncode,"timedOut":False,"stdout":result.stdout[:MAX_OUTPUT],"stderr":result.stderr[:MAX_OUTPUT]}
     except subprocess.TimeoutExpired as exc:
         out=exc.stdout.decode("utf-8","replace") if isinstance(exc.stdout,bytes) else (exc.stdout or "")
