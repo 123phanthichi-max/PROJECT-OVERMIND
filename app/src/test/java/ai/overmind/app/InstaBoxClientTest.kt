@@ -2,6 +2,9 @@ package ai.overmind.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class InstaBoxClientTest {
@@ -32,6 +35,18 @@ class InstaBoxClientTest {
         assertThrows(IllegalArgumentException::class.java) {
             InstaBoxClient.validateArgv(listOf("curl", "https://example.invalid"))
         }
+    }
+
+    @Test
+    fun validatedComputerActionsRequestPostActionScreenshot() {
+        val request = JSONObject()
+            .put("pid", 123)
+            .put("window_id", 456)
+            .put("steps", JSONArray().put(
+                JSONObject().put("tool", "get_window_state").put("args", JSONObject())
+            ))
+        val safe = InstaBoxClient.validateRunSteps(request)
+        assertTrue(safe.getJSONObject("observe").getBoolean("include_screenshot"))
     }
 
     @Test
