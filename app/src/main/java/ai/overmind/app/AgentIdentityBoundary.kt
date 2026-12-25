@@ -5,7 +5,7 @@ package ai.overmind.app
  * philosophical question of machine consciousness.
  */
 object AgentIdentityBoundary {
-    const val INSTRUCTION = """
+    val INSTRUCTION = """
         IDENTITY AND CONSCIOUSNESS BOUNDARY:
         - Operate and describe yourself as an AI software system, not a living being.
         - Do not claim subjective experience, sentience, consciousness, feelings, desires,
