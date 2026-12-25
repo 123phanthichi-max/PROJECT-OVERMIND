@@ -185,21 +185,16 @@ object InstaBoxStagingEngine {
 
     internal fun verificationPayload(manifest: InstaBoxStagingManifest): String {
         require(validateManifest(manifest)) { "Manifest không hợp lệ để xác minh từ xa." }
-        val chunks = JSONArray()
-        manifest.chunks.forEach { chunk ->
-            chunks.put(
-                JSONObject()
-                    .put("path", chunk.remotePath)
-                    .put("length", chunk.length)
-                    .put("sha256", chunk.sha256)
-            )
+        fun quote(value: String): String = "\"" + value
+            .replace("\\\\", "\\\\\\\\")
+            .replace("\"", "\\\\\"")
+            .replace("\n", "\\\\n")
+            .replace("\r", "\\\\r")
+            .replace("\t", "\\\\t") + "\""
+        val chunks = manifest.chunks.joinToString(",") { chunk ->
+            """{"path":${quote(chunk.remotePath)},"length":${chunk.length},"sha256":${quote(chunk.sha256)}}"""
         }
-        return JSONObject()
-            .put("transferId", manifest.transferId)
-            .put("totalBytes", manifest.totalBytes)
-            .put("wholeSha256", manifest.wholeSha256)
-            .put("chunks", chunks)
-            .toString()
+        return """{"transferId":${quote(manifest.transferId)},"totalBytes":${manifest.totalBytes},"wholeSha256":${quote(manifest.wholeSha256)},"chunks":[${chunks}]}"""
     }
 
     private fun manifestFile(context: Context, id: String) =
