@@ -30,3 +30,15 @@ The model endpoint must be configured by the user and support multimodal input. 
 - Response bodies are size-limited and HTTP redirects are disabled.
 - The image buffer has a default 8 MiB frame limit.
 - Only a short semantic observation is retained; historical image payloads are replaced.
+
+## Android screen capture integration
+
+The app now includes a user-facing Vision tab and `MediaProjectionVisionService`:
+- The user explicitly taps Start and accepts Android's screen-sharing prompt for each session.
+- A foreground service owns the projection, virtual display and ImageReader.
+- It acquires the latest available image, crops row-stride padding, scales the longest edge to at most 1,280 px and encodes JPEG in memory.
+- The worker samples at 1 FPS and sends the latest frame to the configured multimodal endpoint.
+- Stop is available both in the app and in the foreground notification.
+- The latest short observation and last error are stored in app preferences; raw frames are not persisted.
+
+This requires Android 14+ media-projection foreground-service permission declarations. The endpoint/model must support multimodal image input. The existing text-only Qwen3-30B configuration is not automatically an image model; configure a vision-capable endpoint/model before starting capture. On-device testing is still required for device-specific display dimensions, permission lifecycle, image color/stride behavior and endpoint compatibility.
