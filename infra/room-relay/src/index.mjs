@@ -2,7 +2,7 @@ const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_MESSAGES = 300, MAX_BODY_BYTES = 8192;
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const PAIRING_TTL_MS = 5 * 60 * 1000, SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_PENDING_COMMANDS = 8, MAX_COMMAND_BYTES = 64 * 1024, MAX_RESULT_BYTES = 512 * 1024;
+const MAX_PENDING_COMMANDS = 8, MAX_COMMAND_BYTES = 64 * 1024, MAX_RESULT_BYTES = 256 * 1024;
 const WORKSPACE_ROOT = "/data/home/project";
 const ALLOWED_EXECUTABLES = new Set(["pwd","ls","find","cat","head","tail","grep","git","python3","python","node","npm","gradle","java","cmake","ninja","make","pytest","pip","pip3","uname","df","free","du","mkdir","cp","mv","touch","sed","awk","tar"]);
 
@@ -62,6 +62,15 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return json({ok:true});
     if (url.pathname === "/health" && request.method === "GET") return json({service:"overmind-room-relay",version:2,status:"ok",machinePairing:true});
+
+    if (url.pathname === "/rooms" && request.method === "POST") {
+      const roomId = randomRoomId();
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(roomId));
+      const initialized = await stub.fetch("https://room.internal/init", { method: "POST" });
+      if (!initialized.ok) return json({ error: "room_initialization_failed" }, 503);
+      const room = await initialized.json();
+      return json({ roomId, expiresAt: room.expiresAt }, 201);
+    }
 
     if (url.pathname === "/pairings" && request.method === "POST") {
       const code=randomRoomId(), appToken=randomToken();
@@ -174,7 +183,8 @@ export class MachineHub {
       }
       if(url.pathname==="/status"&&request.method==="GET"){
         if(!await this.authorize(request,"app"))return json({error:"unauthorized"},401);
-        return json({paired:true,claimed:Boolean(claimed),claimedAt:await this.state.storage.get("claimedAt")||null,lastSeenAt:await this.state.storage.get("lastSeenAt")||null,expiresAt:claimed?await this.state.storage.get("sessionExpiresAt"):pairExpiry});
+        const lastSeenAt = await this.state.storage.get("lastSeenAt") || null;
+        return json({paired:true,claimed:Boolean(claimed),online:Boolean(claimed && lastSeenAt && now-lastSeenAt<=15000),claimedAt:await this.state.storage.get("claimedAt")||null,lastSeenAt,expiresAt:claimed?await this.state.storage.get("sessionExpiresAt"):pairExpiry});
       }
       if(claimed&&(await this.state.storage.get("sessionExpiresAt")||0)<=now){await this.state.storage.deleteAll();return json({error:"session_expired"},410);}
       if(url.pathname==="/commands"&&request.method==="POST"){
