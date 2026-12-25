@@ -42,3 +42,7 @@ The app now includes a user-facing Vision tab and `MediaProjectionVisionService`
 - The latest short observation and last error are stored in app preferences; raw frames are not persisted.
 
 This requires Android 14+ media-projection foreground-service permission declarations. The endpoint/model must support multimodal image input. The existing text-only Qwen3-30B configuration is not automatically an image model; configure a vision-capable endpoint/model before starting capture. On-device testing is still required for device-specific display dimensions, permission lifecycle, image color/stride behavior and endpoint compatibility.
+
+
+## Capture memory bound
+The Android VirtualDisplay is created at a maximum 1280-pixel long edge before ImageReader allocates RGBA buffers. This reduces peak capture memory on phones; the JPEG encoder retains its own defensive resize limit. VisionCaptureSize has unit tests for portrait, landscape, small-display and invalid dimensions.
